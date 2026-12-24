@@ -1,67 +1,163 @@
-# Template de démonstration
+# Poznań Transit
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Les **prochains passages de bus et de tramways** en temps réel près de chez
+vous à Poznań (Pologne), dans Gladys.
 
-## Ce que vous obtenez
+Intégration non officielle : elle n’est ni affiliée ni approuvée par la Ville
+de Poznań, le Zarząd Transportu Miejskiego w Poznaniu (ZTM) ou MPK Poznań. Elle
+ne porte aucun logo, et ses noms n’utilisent pas ces marques (les appareils
+commencent par **Poznań –**). Elle n’a aucun rapport avec les cartes ou les
+comptes PEKA.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+Elle a été testée sur les flux ouverts réels, jamais dans une vraie maison :
+dites-nous sur le forum Gladys comment elle se comporte chez vous.
 
-## Configuration
+## Démarrer en 3 étapes
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+Aucune connaissance technique n’est nécessaire, ni aucun compte : il n’y a
+**rien à créer, aucune clé**.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+1. **Vérifiez l’adresse de votre maison dans Gladys** : _Paramètres →
+   Maisons_. La maison doit avoir une position sur la carte. L’intégration
+   s’en sert pour trouver les arrêts près de chez vous. La position reste dans
+   votre Gladys.
+2. **Installez l’intégration** depuis le catalogue des intégrations, et
+   acceptez l’accès à la position de la maison. Ouvrez sa page de configuration
+   et cliquez sur **Enregistrer**, sans rien remplir.
+3. Ouvrez l’onglet **Découverte** de l’intégration. Les 3 poteaux d’arrêt les
+   plus proches de chez vous y sont proposés, avec leur nom, leur code et la
+   direction de leurs lignes, ex. « Poznań – Rondo Kaponiera RKAP45
+   (14 → …) ». Cliquez sur **Ajouter** sur chacun de ceux que vous voulez.
 
-## Actions
+C’est tout. Vous avez maintenant les **prochains passages** à chaque arrêt.
+Juste après l’installation, l’intégration télécharge les horaires du jour : les
+premiers passages peuvent mettre une minute ou deux à s’afficher.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le message en haut de la page de configuration indique quoi faire ensuite.
+Par exemple : « Prêt : 3 arrêts à ajouter. Ouvrez l’onglet Découverte… ».
+
+Les noms d’appareils commencent par **Poznań –** : ils sont faciles à trouver
+dans la liste des appareils de Gladys. Vous pouvez les renommer librement dans
+Gladys.
+
+### Afficher les passages sur le tableau de bord
+
+1. Ouvrez le tableau de bord, puis cliquez sur **Modifier**.
+2. Ajoutez un widget et choisissez **Passages à Poznań**.
+3. Choisissez l’arrêt, puis enregistrez.
+
+Les passages suivis en temps réel sont en vert. Les horaires théoriques
+portent un **~** et sont en gris : « ~12 min » veut dire « prévu dans 12
+minutes ».
+
+## D’où viennent les passages
+
+- **Les horaires du jour** : les données ouvertes de Poznań publient un fichier
+  par période de quelques jours. L’intégration télécharge ceux qui couvrent
+  aujourd’hui et demain (environ 10 Mo chacun), les garde dans son dossier de
+  données, et cherche s’il y en a un nouveau toutes les 3 heures au plus.
+- **Les retards** : le flux temps réel ouvert de Poznań dit de combien chaque
+  bus ou tramway en route est en retard. Il est lu une fois par minute par
+  défaut pour tous vos arrêts à la fois ; l’intervalle le plus court possible
+  est de 30 secondes. L’heure affichée est celle des horaires plus le retard.
+- **Un bus ou un tramway absent du flux** (il n’a pas encore commencé sa
+  course, ou il ne transmet pas sa position) s’affiche à l’heure des horaires,
+  avec un **~**.
+- **Directions et descriptions des arrêts** : Transitous, un service
+  communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
+  redémarrage de l’intégration interroge de nouveau).
+
+Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus le flux
+(HTTP 404, 410) ou ne répond pas, l’intégration le laisse tranquille une
+minute, puis 2, 4… jusqu’à 6 heures, ou plus longtemps s’il le demande
+(`Retry-After`, plafonné à 6 heures). Cette pause survit à un redémarrage de
+l’intégration. Une lecture en échec ne change rien sur les appareils ; après 3
+lectures en échec d’affilée (ou 5 minutes), ils affichent 999, une ligne vide
+et « Pas de données pour le moment » dans le résumé, et la ligne d’état de
+l’intégration dit pourquoi, jusqu’à la prochaine bonne lecture. Le widget et
+l’action de scène le disent aussi. Un flux temps réel daté de plus de 10
+minutes est traité de la même façon : ses horaires ne sont pas affichés.
+
+Il n’y a pas d’état du réseau (perturbations, travaux) : Poznań ne publie aucun
+flux ouvert pour cela.
+
+## Surveiller d’autres arrêts (travail, école…)
+
+Pour un arrêt loin de chez vous :
+
+1. En bas de la page de configuration, cliquez sur **Chercher un arrêt**.
+   Tapez le nom de l’arrêt, ex. « Rondo Kaponiera » ou « poznan glowny » (les
+   lettres polonaises sont facultatives).
+2. La réponse liste les poteaux avec leur code et la direction de leurs
+   lignes.
+3. Copiez le code (`RKAP71`) dans **Arrêts**, enregistrez, puis ajoutez
+   l’arrêt dans l’onglet **Découverte**.
+
+Le code est celui écrit sur le poteau : des lettres pour l’arrêt, puis le
+numéro du poteau. Les poteaux d’un même nom sont ses directions et ses quais :
+choisissez celui où vous montez. Quelques codes contiennent une espace
+(`CZ I01`) ou n’ont pas de numéro (`MSCZL`) : tapez-les tels quels.
+
+### Aller plus loin
+
+Le champ **Arrêts** accepte plusieurs codes séparés par des virgules, un filtre
+de lignes après `@` et un nom après `:`.
+
+| Saisie                      | Signification                              |
+| --------------------------- | ------------------------------------------ |
+| `RKAP45`                    | toutes les lignes passant au poteau RKAP45 |
+| `RKAP45@14`                 | la ligne 14 seulement                      |
+| `RKAP45@12\|14`             | les lignes 12 et 14                        |
+| `RKAP45@14:Tram du travail` | ligne 14, affichée « Tram du travail »     |
+| `RKAP71, POGL42`            | deux poteaux                               |
+
+Les lignes sont nommées par leur numéro, comme sur les panneaux : `5`, `14`,
+`201`, `215`.
+
+## Ce que contient chaque appareil
+
+- **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
+  qu’aucun passage n’arrive, ou pas de données pour le moment.
+- **Ligne du prochain passage**… : la ligne (« 14 », « 201 »).
+- **Prochains passages** : un résumé, ex. `14 3 min · 12 ~11 min`.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+**Déclencheur – Passage imminent** : un passage descend sous 1, 2, 3, 5, 10 ou
+15 minutes. Exemple : « quand le 14 est à 5 minutes, allumer l’entrée ».
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
-
-## Tableau de bord
-
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+**Action – Lire les prochains passages** : ex. un message chaque matin « Votre
+14 passe dans {{minutes}} minutes ».
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+| Message ou symptôme                                          | Que faire                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| « indiquez l’adresse de votre maison »                       | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez de nouveau la configuration de l’intégration.          |
+| « Gladys n’a pas partagé la position de votre maison »       | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des codes d’arrêt.                                       |
+| Rien dans l’onglet Découverte                                | Lisez le message de la page de configuration : il dit ce qui manque.                                                            |
+| « L’arrêt … n’est pas dans la liste des arrêts Poznań GTFS » | Vérifiez le code avec **Chercher un arrêt**. Un tout nouvel arrêt arrive avec la version suivante de l’intégration.             |
+| « Les horaires Poznań GTFS sont en cours de lecture »        | Attendez une minute ou deux : les horaires du jour se téléchargent.                                                             |
+| « Les horaires Poznań GTFS du jour n’ont pas pu être lus »   | Rien à faire : l’intégration réessaie seule dans l’heure. Vérifiez que Gladys a accès à internet.                               |
+| « Poznań GTFS a mal répondu ces derniers temps »             | Rien à faire : l’intégration réessaie seule, à l’heure indiquée ; les appareils affichent 999.                                  |
+| Un arrêt reste à 999                                         | Aucun passage dans les 12 prochaines heures, ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                 |
+| Tous les passages portent un ~                               | Les bus et tramways de cet arrêt ne sont pas dans le flux temps réel (pas encore partis) : les heures sont celles des horaires. |
+
+## Vie privée, données et licences
+
+- La position de la maison ne sert qu’à chercher les arrêts proches, dans la
+  liste d’arrêts livrée avec l’intégration : elle n’est envoyée nulle part.
+- Données : **Source : ZTM Poznań** — la liste des arrêts (mise à jour à chaque
+  version de l’intégration), les horaires et les retards en temps réel (lus en
+  fonctionnement), selon les
+  [conditions des données ouvertes de Poznań](https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/).
+  Les données sont **traitées** : les heures affichées sont calculées par
+  l’intégration à partir des horaires et des retards. La ligne d’état de
+  l’intégration donne la date de publication des horaires utilisés. Les données
+  sont fournies « telles quelles », sans garantie.
+- ZTM et MPK et leurs logos sont ou peuvent être des noms et des marques de
+  leurs propriétaires ; cette intégration est non officielle, ni affiliée ni
+  approuvée par eux, et n’utilise aucun logo.
+- Directions et descriptions des arrêts : [Transitous](https://transitous.org/sources/),
+  un service communautaire gratuit, à partir des mêmes données.
+- Code de l’intégration : licence Apache 2.0.

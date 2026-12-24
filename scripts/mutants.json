@@ -1,0 +1,680 @@
+[
+  {
+    "name": "a paused source is still read",
+    "file": "src/api/http.js",
+    "from": "if (left > 0) throw new SourcePausedError",
+    "to": "if (false) throw new SourcePausedError"
+  },
+  {
+    "name": "a 429 does not pause",
+    "file": "src/api/http.js",
+    "from": "response.status === 429 || response.status >= 500",
+    "to": "response.status >= 500"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/api/http.js",
+    "from": "Math.max(growing, asked ?? 0)",
+    "to": "growing"
+  },
+  {
+    "name": "no 6 h cap",
+    "file": "src/api/http.js",
+    "from": "return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));",
+    "to": "return Math.max(growing, asked ?? 0);"
+  },
+  {
+    "name": "the pause does not grow",
+    "file": "src/api/http.js",
+    "from": "PAUSE_MIN_MS * 2 ** Math.min(",
+    "to": "PAUSE_MIN_MS * 1 ** Math.min("
+  },
+  {
+    "name": "a success does not lift the pause",
+    "file": "src/api/http.js",
+    "from": "    recordSuccess(key);\n",
+    "to": "\n"
+  },
+  {
+    "name": "Retry-After date read on our clock",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(serverNow) ? serverNow : wallNow",
+    "to": "wallNow"
+  },
+  {
+    "name": "streamed body unbounded",
+    "file": "src/api/http.js",
+    "from": "if (size > maxBytes) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "announced body unbounded",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(announced) && announced > maxBytes",
+    "to": "false"
+  },
+  {
+    "name": "a saved pause past 6 h accepted",
+    "file": "src/api/http.js",
+    "from": "|| left > PAUSE_MAX_MS) continue",
+    "to": ") continue"
+  },
+  {
+    "name": "pause saved without the wall clock",
+    "file": "src/api/http.js",
+    "from": "entries[key] = { until: wallNow + left,",
+    "to": "entries[key] = { until: left,"
+  },
+  {
+    "name": "restored pause on the wall clock",
+    "file": "src/api/http.js",
+    "from": "pauses.set(key, { until: monoNow + left, failures })",
+    "to": "pauses.set(key, { until: left, failures })"
+  },
+  {
+    "name": "a pause decided on the wall clock",
+    "file": "src/api/http.js",
+    "from": "return Math.max(0, pause.until - clock.monotonic());",
+    "to": "return Math.max(0, pause.until - clock.now());"
+  },
+  {
+    "name": "getConfig not tried again",
+    "file": "src/configLoader.js",
+    "from": "      timer = timers.setTimeout(() => attempt(current), delayMs);\n",
+    "to": "\n"
+  },
+  {
+    "name": "getConfig spacing not capped",
+    "file": "src/configLoader.js",
+    "from": "Math.min(delayMs * 2, CONFIG_RETRY_MAX_MS)",
+    "to": "delayMs * 2"
+  },
+  {
+    "name": "an old connection's config applied",
+    "file": "src/configLoader.js",
+    "from": "    if (current !== generation) return;\n    delayMs = CONFIG_RETRY_FIRST_MS;",
+    "to": "    delayMs = CONFIG_RETRY_FIRST_MS;"
+  },
+  {
+    "name": "paused feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (err instanceof SourcePausedError) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "route filter ignored",
+    "file": "src/api/realtime.js",
+    "from": "if (stop.routes.length > 0 && !stop.routes.includes(",
+    "to": "if (false && !stop.routes.includes("
+  },
+  {
+    "name": "TripUpdates cache outlives the poll schedule (120 s reads)",
+    "file": "src/api/realtime.js",
+    "from": "FEED_REBUILD_MS)) - 1_000;",
+    "to": "FEED_REBUILD_MS)) + 5_000;"
+  },
+  {
+    "name": "tick tolerance a tenth of any interval (alerts at 270 s)",
+    "file": "src/devices/pollSchedule.js",
+    "from": "Math.min(intervalMs * TOLERANCE_RATIO, TICK_SLACK_MS)",
+    "to": "intervalMs * TOLERANCE_RATIO"
+  },
+  {
+    "name": "JSON answer decoded as protobuf",
+    "file": "src/api/realtime.js",
+    "from": "/json/i.test(",
+    "to": "/never-json/i.test("
+  },
+  {
+    "name": "an inflated file unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "inflateRawSync(data, { maxOutputLength: maxInflatedBytes })",
+    "to": "inflateRawSync(data)"
+  },
+  {
+    "name": "a ZIP offset out of bounds read",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (!Number.isInteger(pos) || pos < 0 || pos + length > zip.length) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "streamed inflate unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (size > maxInflatedBytes) return fail(tooLarge());",
+    "to": "if (false) return fail(tooLarge());"
+  },
+  {
+    "name": "rows unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (this.rows > this.maxRows) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "stored file unbounded",
+    "file": "src/api/gtfsZip.js",
+    "from": "if (data.length > maxInflatedBytes) throw tooLarge();",
+    "to": "if (false) throw tooLarge();"
+  },
+  {
+    "name": "a TripUpdates feed dead after 30 min, not 10",
+    "file": "src/api/realtime.js",
+    "from": "export const DEAD_FEED_SECONDS = 10 * 60;",
+    "to": "export const DEAD_FEED_SECONDS = 30 * 60;"
+  },
+  {
+    "name": "departures interval under 30 s accepted",
+    "file": "src/network.js",
+    "from": "rebuildMs: 30_000,",
+    "to": "rebuildMs: 10_000,"
+  },
+  {
+    "name": "the Polish ł not folded",
+    "file": "src/api/stops.js",
+    "from": "    .replace(/[łŁ]/g, (letter) => (letter === 'ł' ? 'l' : 'L'))\n",
+    "to": ""
+  },
+  {
+    "name": "a 404 of a feed never pauses",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = false && ("
+  },
+  {
+    "name": "every 404 pauses (directories too)",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = true && ("
+  },
+  {
+    "name": "a gone feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (status === 404 || status === 410) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "an unreadable feed without its message",
+    "file": "src/api/realtime.js",
+    "from": "if (err instanceof GtfsRealtimeDecodeError && !err.userMessage) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "no attribution during a partial outage",
+    "file": "src/status.js",
+    "from": "${all ? '' : credit.en}",
+    "to": ""
+  },
+  {
+    "name": "republication on the wall clock",
+    "file": "src/devices/stateCache.js",
+    "from": "now = performance.now()",
+    "to": "now = Date.now()"
+  },
+  {
+    "name": "feed cache aged on the wall clock",
+    "file": "src/api/realtime.js",
+    "from": "lastGood && mono - lastGood.mono < feedMaxAgeMs",
+    "to": "lastGood && Date.now() - lastGood.mono < feedMaxAgeMs"
+  },
+  {
+    "name": "dead TripUpdates feed served",
+    "file": "src/api/realtime.js",
+    "from": "if (age > DEAD_FEED_SECONDS)",
+    "to": "if (false)"
+  },
+  {
+    "name": "a read in flight not shared",
+    "file": "src/api/realtime.js",
+    "from": "feedInFlight?.apiKey === apiKey ? feedInFlight.promise : null",
+    "to": "null"
+  },
+  {
+    "name": "a feed without a header shown",
+    "file": "src/api/realtime.js",
+    "from": "if (!feed.timestamp)",
+    "to": "if (false)"
+  },
+  {
+    "name": "the stand-in feed never expires",
+    "file": "src/api/realtime.js",
+    "from": "mono - lastGood.mono < STALE_FEED_MAX_MS",
+    "to": "true"
+  },
+  {
+    "name": "an empty body is a feed without a trip",
+    "file": "src/api/realtime.js",
+    "from": "if (buffer.length === 0) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "the delay of a later stop taken",
+    "file": "src/api/realtime.js",
+    "from": "if (update.stopSequence > sequence) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "a vehicle past the stop still shown",
+    "file": "src/api/realtime.js",
+    "from": "return ahead ? { gone: true } : null;",
+    "to": "return null;"
+  },
+  {
+    "name": "a skipped stop shown",
+    "file": "src/api/realtime.js",
+    "from": "last.relationship === STOP_SCHEDULE_RELATIONSHIP.SKIPPED && last.stopSequence === sequence",
+    "to": "false"
+  },
+  {
+    "name": "a skipped stop skips the next ones",
+    "file": "src/api/realtime.js",
+    "from": "STOP_SCHEDULE_RELATIONSHIP.SKIPPED && last.stopSequence === sequence",
+    "to": "STOP_SCHEDULE_RELATIONSHIP.SKIPPED"
+  },
+  {
+    "name": "NO_DATA read as a delay",
+    "file": "src/api/realtime.js",
+    "from": "if (last.relationship === STOP_SCHEDULE_RELATIONSHIP.NO_DATA) return null;",
+    "to": ""
+  },
+  {
+    "name": "a delay of five hours believed",
+    "file": "src/api/realtime.js",
+    "from": "last.delay > MAX_DELAY_SECONDS ||",
+    "to": ""
+  },
+  {
+    "name": "a vehicle hours early believed",
+    "file": "src/api/realtime.js",
+    "from": "|| last.delay < MIN_DELAY_SECONDS",
+    "to": ""
+  },
+  {
+    "name": "the first stop left early",
+    "file": "src/api/realtime.js",
+    "from": "last.stopSequence === 0 ? Math.max(0, last.delay) : last.delay",
+    "to": "last.delay"
+  },
+  {
+    "name": "the delay not added",
+    "file": "src/api/realtime.js",
+    "from": "scheduled + (word?.delay ?? 0)",
+    "to": "scheduled"
+  },
+  {
+    "name": "the delay subtracted",
+    "file": "src/api/realtime.js",
+    "from": "scheduled + (word?.delay ?? 0)",
+    "to": "scheduled - (word?.delay ?? 0)"
+  },
+  {
+    "name": "a canceled trip shown",
+    "file": "src/api/realtime.js",
+    "from": "if (run?.relationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;",
+    "to": ""
+  },
+  {
+    "name": "a trip of another day on the board",
+    "file": "src/api/realtime.js",
+    "from": "|| !tables.runs(trip.service, date)",
+    "to": ""
+  },
+  {
+    "name": "the start date of the feed ignored",
+    "file": "src/api/realtime.js",
+    "from": "candidate.startDate ? candidate.startDate === date : true",
+    "to": "true"
+  },
+  {
+    "name": "tomorrow’s run given today’s delay",
+    "file": "src/api/realtime.js",
+    "from": "scheduled < nowSeconds + LIVE_AHEAD_SECONDS",
+    "to": "true"
+  },
+  {
+    "name": "a scheduled time said to be real time",
+    "file": "src/api/realtime.js",
+    "from": "realtime: word !== null",
+    "to": "realtime: true"
+  },
+  {
+    "name": "departures past 12 hours shown",
+    "file": "src/api/realtime.js",
+    "from": "if (scheduled > nowSeconds + HORIZON_SECONDS) continue;",
+    "to": ""
+  },
+  {
+    "name": "a late departure past its schedule dropped",
+    "file": "src/api/realtime.js",
+    "from": "scheduled < nowSeconds - MAX_DELAY_SECONDS - DEPARTED_GRACE_SECONDS",
+    "to": "scheduled < nowSeconds - DEPARTED_GRACE_SECONDS"
+  },
+  {
+    "name": "a gone departure kept",
+    "file": "src/api/realtime.js",
+    "from": "if (time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;",
+    "to": ""
+  },
+  {
+    "name": "the route filter ignored",
+    "file": "src/api/realtime.js",
+    "from": "stop.routes.length > 0 &&",
+    "to": "false &&"
+  },
+  {
+    "name": "a day missing is \"no departure\"",
+    "file": "src/api/realtime.js",
+    "from": "departures.length === 0 && blind",
+    "to": "false"
+  },
+  {
+    "name": "a missing tomorrow blinds the morning",
+    "file": "src/api/realtime.js",
+    "from": "!day.tables && day.start < nowSeconds + HORIZON_SECONDS",
+    "to": "!day.tables"
+  },
+  {
+    "name": "the other polled stops not read with it",
+    "file": "src/api/realtime.js",
+    "from": "[...config.watched.stops, ...polledStops, stop]",
+    "to": "[stop]"
+  },
+  {
+    "name": "a timetable error without its message",
+    "file": "src/api/realtime.js",
+    "from": "new RealtimeApiError(err.message, { userMessage: err.userMessage })",
+    "to": "new RealtimeApiError(err.message)"
+  },
+  {
+    "name": "the archive that starts first taken",
+    "file": "src/api/timetable.js",
+    "from": "start > bestStart",
+    "to": "start < bestStart"
+  },
+  {
+    "name": "the older publication taken",
+    "file": "src/api/timetable.js",
+    "from": "entry.date > best.date",
+    "to": "entry.date < best.date"
+  },
+  {
+    "name": "an archive serves past its period",
+    "file": "src/api/timetable.js",
+    "from": "if (date < start || date > end) continue;",
+    "to": "if (date < start) continue;"
+  },
+  {
+    "name": "yesterday forgotten in the small hours",
+    "file": "src/api/timetable.js",
+    "from": "hour < YESTERDAY_UNTIL_HOUR",
+    "to": "false"
+  },
+  {
+    "name": "yesterday never required",
+    "file": "src/api/timetable.js",
+    "from": "required: hour < YESTERDAY_REQUIRED_UNTIL_HOUR",
+    "to": "required: false"
+  },
+  {
+    "name": "a service day from midnight, not noon",
+    "file": "src/api/timetable.js",
+    "from": "  const guess = utcOf(date, 12);\n  const { year, month, day, hour, minute } = partsAt(guess);\n  const local = Date.UTC(Number(year), month - 1, Number(day), Number(hour), Number(minute));\n  return (guess - (local - guess)) / 1000 - 12 * 3600;",
+    "to": "  const guess = utcOf(date);\n  const { year, month, day, hour, minute } = partsAt(guess);\n  const local = Date.UTC(Number(year), month - 1, Number(day), Number(hour), Number(minute));\n  return (guess - (local - guess)) / 1000;"
+  },
+  {
+    "name": "the calendar of the archive not checked",
+    "file": "src/api/timetable.js",
+    "from": "if (first > start || last < end)",
+    "to": "if (false)"
+  },
+  {
+    "name": "an empty table accepted",
+    "file": "src/api/timetable.js",
+    "from": "labels.size === 0 || stops === 0 || stopTimes === 0 || tripIds.size === 0",
+    "to": "false"
+  },
+  {
+    "name": "last stops shown as departures",
+    "file": "src/api/timetable.js",
+    "from": "|| row.pickup_type === '1'",
+    "to": ""
+  },
+  {
+    "name": "a service removed on a day still runs",
+    "file": "src/api/timetable.js",
+    "from": "if (exception === '2') return false;",
+    "to": ""
+  },
+  {
+    "name": "a service added on a day does not run",
+    "file": "src/api/timetable.js",
+    "from": "if (exception === '1') return true;",
+    "to": ""
+  },
+  {
+    "name": "the weekday ignored",
+    "file": "src/api/timetable.js",
+    "from": "return row[WEEKDAYS[new Date(utcOf(date)).getUTCDay()]] === '1';",
+    "to": "return true;"
+  },
+  {
+    "name": "the archive served under another name accepted",
+    "file": "src/api/timetable.js",
+    "from": "(given && given[1] !== archive.name)",
+    "to": "false"
+  },
+  {
+    "name": "the archive held to the default bound",
+    "file": "src/api/timetable.js",
+    "from": "readBody(response, MAX_ARCHIVE_BYTES)",
+    "to": "readBody(response)"
+  },
+  {
+    "name": "the list unbounded",
+    "file": "src/api/timetable.js",
+    "from": "readBodyText(response, MAX_LIST_BYTES)",
+    "to": "readBodyText(response, 1e9)"
+  },
+  {
+    "name": "a list without an archive accepted",
+    "file": "src/api/timetable.js",
+    "from": "if (all.length === 0) throw new Error('list: no archive on the page');",
+    "to": ""
+  },
+  {
+    "name": "no floor between two attempts",
+    "file": "src/api/timetable.js",
+    "from": "if (since < ATTEMPT_FLOOR_MS) return false;",
+    "to": ""
+  },
+  {
+    "name": "failures do not slow the attempts",
+    "file": "src/api/timetable.js",
+    "from": "if (failures > 0) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "the wait after a failure does not grow",
+    "file": "src/api/timetable.js",
+    "from": "FAILURE_WAITS_MS[Math.min(failures, FAILURE_WAITS_MS.length) - 1];",
+    "to": "FAILURE_WAITS_MS[0];"
+  },
+  {
+    "name": "the list read at each refresh",
+    "file": "src/api/timetable.js",
+    "from": "return mono - checkedAt >= LIST_CHECK_MS;",
+    "to": "return true;"
+  },
+  {
+    "name": "the list never read again",
+    "file": "src/api/timetable.js",
+    "from": "return mono - checkedAt >= LIST_CHECK_MS;",
+    "to": "return false;"
+  },
+  {
+    "name": "an uncovered day waits three hours",
+    "file": "src/api/timetable.js",
+    "from": "(uncovered || soon)",
+    "to": "(soon)"
+  },
+  {
+    "name": "unknown trips do not ask the list",
+    "file": "src/api/timetable.js",
+    "from": "(uncovered || soon)",
+    "to": "(uncovered)"
+  },
+  {
+    "name": "unknown trips ask at once",
+    "file": "src/api/timetable.js",
+    "from": "(uncovered || soon) && since >= LIST_RETRY_MS",
+    "to": "(uncovered || soon)"
+  },
+  {
+    "name": "a small feed judges the timetable",
+    "file": "src/api/timetable.js",
+    "from": "if (tripIds.length < MIN_FEED_TRIPS) return;",
+    "to": ""
+  },
+  {
+    "name": "half of the trips unknown is a new version",
+    "file": "src/api/timetable.js",
+    "from": "unknown > tripIds.length / 2",
+    "to": "unknown >= tripIds.length / 2"
+  },
+  {
+    "name": "/data trouble does not hold the requests",
+    "file": "src/api/timetable.js",
+    "from": "if (dataTrouble && mono - startedAt < DATA_TROUBLE_WAIT_MS) return false;",
+    "to": ""
+  },
+  {
+    "name": "a refused save does not hold the request",
+    "file": "src/api/timetable.js",
+    "from": "if (saved === false && clock.monotonic()",
+    "to": "if (false && clock.monotonic()"
+  },
+  {
+    "name": "the attempt not dated before the request",
+    "file": "src/api/timetable.js",
+    "from": "const saved = await within(saveIndex(), 2_000, '/data').catch(() => null);",
+    "to": "const saved = null;"
+  },
+  {
+    "name": "the attempt not restored at restart",
+    "file": "src/api/timetable.js",
+    "from": "attemptedAt = Math.max(attemptedAt, monoOf(saved.attemptedAt));",
+    "to": ""
+  },
+  {
+    "name": "the failures not restored at restart",
+    "file": "src/api/timetable.js",
+    "from": "Number.isInteger(saved.failures) && saved.failures > 0",
+    "to": "false"
+  },
+  {
+    "name": "a date in the future trusted",
+    "file": "src/api/timetable.js",
+    "from": "Number.isFinite(age) && age >= 0",
+    "to": "Number.isFinite(age)"
+  },
+  {
+    "name": "the names of the saved list trusted",
+    "file": "src/api/timetable.js",
+    "from": "list.every(isListed)",
+    "to": "true"
+  },
+  {
+    "name": "the saved index unbounded",
+    "file": "src/api/timetable.js",
+    "from": "if (text.length > MAX_INDEX_BYTES) throw new Error('too large');",
+    "to": ""
+  },
+  {
+    "name": "the /data retry does not grow",
+    "file": "src/api/timetable.js",
+    "from": "loadRetryMs === null ? LOAD_RETRY_MIN_MS : loadRetryMs * 2",
+    "to": "LOAD_RETRY_MIN_MS"
+  },
+  {
+    "name": "the /data retry unbounded",
+    "file": "src/api/timetable.js",
+    "from": "    loadRetryMs = Math.min(\n      loadRetryMs === null ? LOAD_RETRY_MIN_MS : loadRetryMs * 2,\n      LOAD_RETRY_MAX_MS,\n    );",
+    "to": "    loadRetryMs = loadRetryMs === null ? LOAD_RETRY_MIN_MS : loadRetryMs * 2;"
+  },
+  {
+    "name": "an archive /data refused promised to the next run",
+    "file": "src/api/timetable.js",
+    "from": ".filter((archive) => !archive.bytes)",
+    "to": ""
+  },
+  {
+    "name": "the bytes /data refused are lost",
+    "file": "src/api/timetable.js",
+    "from": "...(saved ? {} : { bytes })",
+    "to": ""
+  },
+  {
+    "name": "old archives kept in /data",
+    "file": "src/api/timetable.js",
+    "from": "if (!failure) await within(sweep(), DATA_READ_TIMEOUT_MS, '/data').catch(() => {});",
+    "to": ""
+  },
+  {
+    "name": "every file of /data swept",
+    "file": "src/api/timetable.js",
+    "from": "const KEPT_FILE = /^gtfs-(\\d{8}_\\d{8}\\.zip)(\\.tmp)?$/;",
+    "to": "const KEPT_FILE = /^(.*)$/;"
+  },
+  {
+    "name": "the same archive downloaded again",
+    "file": "src/api/timetable.js",
+    "from": "if (own && sameArchive(own, archive)) continue;",
+    "to": ""
+  },
+  {
+    "name": "a new publication ignored",
+    "file": "src/api/timetable.js",
+    "from": "if (own && sameArchive(own, archive)) continue;",
+    "to": "if (own) continue;"
+  },
+  {
+    "name": "one failed archive holds the others",
+    "file": "src/api/timetable.js",
+    "from": "await download(archive).catch((err) => (failure ??= err));",
+    "to": "await download(archive);"
+  },
+  {
+    "name": "a damaged archive kept",
+    "file": "src/api/timetable.js",
+    "from": "if (held.get(name) === archive) held.delete(name);",
+    "to": ""
+  },
+  {
+    "name": "a missing day served as empty",
+    "file": "src/api/timetable.js",
+    "from": "if (missing.length > 0) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "\"being read\" said as \"could not be read\"",
+    "file": "src/api/timetable.js",
+    "from": "throw late\n",
+    "to": "throw false\n"
+  },
+  {
+    "name": "the archives at hand wait for the download",
+    "file": "src/api/timetable.js",
+    "from": "const atHand = Promise.resolve(loadPromise).then(extractHeld);",
+    "to": "const atHand = Promise.resolve(loadPromise).then(() => inFlight).then(extractHeld);"
+  },
+  {
+    "name": "a stop added is not extracted",
+    "file": "src/api/timetable.js",
+    "from": "[...wantedCodes].every((c) => tables.codes.has(c))",
+    "to": "true"
+  },
+  {
+    "name": "read and asked after a stop",
+    "file": "src/api/timetable.js",
+    "from": "if (stopped) return Promise.resolve();",
+    "to": ""
+  }
+]
