@@ -146,7 +146,11 @@ export async function stopTimes(code, { count = 10 } = {}) {
     throw new TransitousError(`Stop ${code} is not in the stop table`);
   }
   const ids = new Set(stop.ids);
-  const lists = await Promise.all(stop.query.map((id) => stopTimesAt(id, count, ids)));
+  const answers = await Promise.allSettled(stop.query.map((id) => stopTimesAt(id, count, ids)));
+  // A pole numbered anew has two ids, one of which Transitous does not know
+  // yet, or not any more (HTTP 404): the other one answers for both.
+  const lists = answers.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+  if (lists.length === 0) throw answers[0].reason;
   return lists.flat().sort((a, b) => a.time - b.time);
 }
 

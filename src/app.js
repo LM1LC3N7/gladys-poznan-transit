@@ -12,7 +12,7 @@
 
 import { normalizeConfig } from './config.js';
 import { NETWORK } from './network.js';
-import { describeStatus } from './status.js';
+import { credited, describeStatus } from './status.js';
 import { refreshSuggestions } from './devices/suggestions.js';
 import { ACTIONS, buildDiscoveredDevices, pollDevice, refreshDeviceNow } from './devices/index.js';
 import { clearPollSchedule } from './devices/pollSchedule.js';
@@ -23,7 +23,12 @@ import { clearOutages, setOutageListener } from './devices/outage.js';
 import { startRefreshLoop, stopRefreshLoop } from './devices/refreshLoop.js';
 import { clearRealtimeCache } from './api/realtime.js';
 import { loadPauses, stopPauses } from './api/http.js';
-import { startTimetable, stopTimetable } from './api/timetable.js';
+import {
+  setTimetableListener,
+  startTimetable,
+  stopTimetable,
+  timetableDate,
+} from './api/timetable.js';
 import { createConfigLoader } from './configLoader.js';
 import { clearSceneMemory } from './scenes/triggers.js';
 import { SCENE_ACTIONS } from './scenes/actions.js';
@@ -54,6 +59,9 @@ export function createApp({
   // the user's one, a tick would read at the default interval, in the default
   // language, for the default number of departures.
   let configReady = false;
+  // The date of the timetable the status line gave last: null before any
+  // timetable was read, undefined when nothing was said (or it failed).
+  let creditedDate;
 
   // --- Discovery: Gladys asks for the list of devices ------------------------
   // A scan is the user asking "what is there?": look around the house again
@@ -155,7 +163,7 @@ export function createApp({
   const configLoader = createConfigLoader({
     getConfig: () => gladys.getConfig(),
     onConfig: (raw) => onConfig(raw),
-    setStatus: (message) => gladys.setConnectionStatus(false, message),
+    setStatus: (message) => sendStatus(false, credited(message)),
     logger,
     timers,
   });
@@ -189,12 +197,13 @@ export function createApp({
       await reportConnectionStatus();
     } catch (err) {
       logger.error('Post-connection initialization failed', err);
-      await gladys
-        .setConnectionStatus(false, {
+      await sendStatus(
+        false,
+        credited({
           en: 'Initialization failed, check the integration logs.',
           fr: "L'initialisation a échoué, consultez les logs de l'intégration.",
-        })
-        .catch(() => {});
+        }),
+      ).catch(() => {});
     }
   }
 
@@ -211,6 +220,17 @@ export function createApp({
       logger.warn(`Connection status not updated: ${err.message}`),
     ),
   );
+
+  // So does the timetable: the terms of the data ask for its date, and the
+  // archive in use changes on its own (first read, new version, midnight). One
+  // status per change; one that could not be sent is tried again at the next
+  // sign of the timetable, at most a tick later.
+  setTimetableListener(() => {
+    if (!configReady || timetableDate() === creditedDate) return undefined;
+    return reportConnectionStatus().catch((err) =>
+      logger.warn(`Connection status not updated: ${err.message}`),
+    );
+  });
 
   /** Publish the devices described by the current configuration, by name. */
   async function publishDevices() {
@@ -230,7 +250,18 @@ export function createApp({
    */
   async function reportConnectionStatus() {
     const { connected, message } = describeStatus(gladys, config);
-    await gladys.setConnectionStatus(connected, message);
+    await sendStatus(connected, message);
+  }
+
+  /** Send a status, whose message carries the date of the data (src/status.js). */
+  async function sendStatus(connected, message) {
+    creditedDate = timetableDate();
+    try {
+      await gladys.setConnectionStatus(connected, message);
+    } catch (err) {
+      creditedDate = undefined;
+      throw err;
+    }
   }
 
   // --- Graceful shutdown -----------------------------------------------------
@@ -239,6 +270,7 @@ export function createApp({
     configLoader.stop();
     stopRefreshLoop();
     setOutageListener(null);
+    setTimetableListener(null);
     return Promise.all([pauses.stop(), timetable.stop()]).then(() => {});
   });
 

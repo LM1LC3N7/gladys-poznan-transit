@@ -198,10 +198,10 @@
     "to": "if (false) {"
   },
   {
-    "name": "no attribution during a partial outage",
+    "name": "a status without the attribution",
     "file": "src/status.js",
-    "from": "${all ? '' : credit.en}",
-    "to": ""
+    "from": "message: credited(message) };",
+    "to": "message };"
   },
   {
     "name": "republication on the wall clock",
@@ -254,8 +254,8 @@
   {
     "name": "a vehicle past the stop still shown",
     "file": "src/api/realtime.js",
-    "from": "return ahead ? { gone: true } : null;",
-    "to": "return null;"
+    "from": "return served || sinceStart",
+    "to": "return sinceStart"
   },
   {
     "name": "a skipped stop shown",
@@ -278,8 +278,8 @@
   {
     "name": "a delay of five hours believed",
     "file": "src/api/realtime.js",
-    "from": "last.delay > MAX_DELAY_SECONDS ||",
-    "to": ""
+    "from": "&& delay > MAX_DELAY_SECONDS;",
+    "to": "&& false;"
   },
   {
     "name": "a vehicle hours early believed",
@@ -290,8 +290,8 @@
   {
     "name": "the first stop left early",
     "file": "src/api/realtime.js",
-    "from": "last.stopSequence === 0 ? Math.max(0, last.delay) : last.delay",
-    "to": "last.delay"
+    "from": "Math.max(0, last.delay, Math.min(",
+    "to": "Math.max(last.delay, Math.min("
   },
   {
     "name": "the delay not added",
@@ -308,7 +308,7 @@
   {
     "name": "a canceled trip shown",
     "file": "src/api/realtime.js",
-    "from": "if (run?.relationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;",
+    "from": "if (run?.canceled) continue;",
     "to": ""
   },
   {
@@ -320,7 +320,7 @@
   {
     "name": "the start date of the feed ignored",
     "file": "src/api/realtime.js",
-    "from": "candidate.startDate ? candidate.startDate === date : true",
+    "from": "!startDate || startDate === date",
     "to": "true"
   },
   {
@@ -678,10 +678,10 @@
     "to": ""
   },
   {
-    "name": "a vehicle that stays at its first stop believed",
+    "name": "a departure held over 10 minutes given up",
     "file": "src/api/realtime.js",
-    "from": "  if (last.stopSequence === 0 && last.delay > MAX_START_DELAY_SECONDS) return null;\n",
-    "to": ""
+    "from": "const isStray = ({ delay }) => Number.isInteger(delay) && delay > MAX_DELAY_SECONDS;",
+    "to": "const isStray = ({ delay, stopSequence }) =>\n  delay > (stopSequence === 0 ? 600 : MAX_DELAY_SECONDS);"
   },
   {
     "name": "a night bus of two service days shown twice",
@@ -693,6 +693,162 @@
     "name": "the twin the feed follows not preferred",
     "file": "src/api/realtime.js",
     "from": " || (run && !speaks.get(key).run)",
+    "to": ""
+  },
+  {
+    "name": "a vehicle over an hour late: the timetable shown",
+    "file": "src/api/realtime.js",
+    "from": "sinceStart > MAX_DELAY_SECONDS ? { gone: true } : null",
+    "to": "false ? { gone: true } : null"
+  },
+  {
+    "name": "a vehicle left since the day before hides the trip",
+    "file": "src/api/realtime.js",
+    "from": "served || sinceStart > MAX_DELAY_SECONDS ? { gone: true } : null",
+    "to": "{ gone: true }"
+  },
+  {
+    "name": "a stray vehicle hides the one that runs",
+    "file": "src/api/realtime.js",
+    "from": "    if (isStray(update)) continue;\n",
+    "to": "    if (isStray(update)) return { gone: true };\n"
+  },
+  {
+    "name": "a held vehicle as late as its last report",
+    "file": "src/api/realtime.js",
+    "from": "Math.min(sinceStart, last.delay + MAX_REPORT_LAG_SECONDS)",
+    "to": "last.delay"
+  },
+  {
+    "name": "an old report believed of now",
+    "file": "src/api/realtime.js",
+    "from": "Math.min(sinceStart, last.delay + MAX_REPORT_LAG_SECONDS)",
+    "to": "sinceStart"
+  },
+  {
+    "name": "a vehicle on its way counted as held",
+    "file": "src/api/realtime.js",
+    "from": "  if (last.stopSequence > 0) return { delay: last.delay };\n",
+    "to": ""
+  },
+  {
+    "name": "two vehicles: the last of the feed wins",
+    "file": "src/api/realtime.js",
+    "from": "if (ahead > 0 || (ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))) {",
+    "to": "if (true) {"
+  },
+  {
+    "name": "two vehicles: the least advanced wins",
+    "file": "src/api/realtime.js",
+    "from": "if (ahead > 0 ||",
+    "to": "if (!last || ahead < 0 ||"
+  },
+  {
+    "name": "two vehicles at the same place: the first of the feed wins",
+    "file": "src/api/realtime.js",
+    "from": "(ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))",
+    "to": "false"
+  },
+  {
+    "name": "two vehicles: only the last one kept",
+    "file": "src/api/realtime.js",
+    "from": "[...(live.get(trip.tripId) ?? []), trip]",
+    "to": "[trip]"
+  },
+  {
+    "name": "a canceled twin still counted",
+    "file": "src/api/realtime.js",
+    "from": "running.flatMap(",
+    "to": "vehicles.flatMap("
+  },
+  {
+    "name": "one canceled vehicle cancels the trip",
+    "file": "src/api/realtime.js",
+    "from": "canceled: running.length === 0",
+    "to": "canceled: running.length < vehicles.length"
+  },
+  {
+    "name": "the start of a trip is the one of the watched stop",
+    "file": "src/api/timetable.js",
+    "from": "gtfsSeconds(head.time) ?? time",
+    "to": "time"
+  },
+  {
+    "name": "the start of the first trip for all",
+    "file": "src/api/timetable.js",
+    "from": "if (row.trip_id !== head.trip) {",
+    "to": "if (head.trip === null) {"
+  },
+  {
+    "name": "the archive in use loses its date to the one of the list",
+    "file": "src/api/timetable.js",
+    "from": "?? archiveOfDay([...held.values()], date);",
+    "to": ";"
+  },
+  {
+    "name": "a downloaded archive not told",
+    "file": "src/api/timetable.js",
+    "from": "...(saved ? {} : { bytes }) });\n  noteTimetableDate();\n",
+    "to": "...(saved ? {} : { bytes }) });\n"
+  },
+  {
+    "name": "the archive of /data not told",
+    "file": "src/api/timetable.js",
+    "from": "monoOf(saved.attemptedAt));\n    noteTimetableDate();\n",
+    "to": "monoOf(saved.attemptedAt));\n"
+  },
+  {
+    "name": "a listener that throws breaks the read",
+    "file": "src/api/timetable.js",
+    "from": "    Promise.resolve(listener?.()).catch(() => {});\n  } catch {",
+    "to": "    Promise.resolve(listener?.()).catch(() => {});\n  } catch (err) {\n    throw err;"
+  },
+  {
+    "name": "midnight not seen",
+    "file": "src/devices/refreshLoop.js",
+    "from": "    noteTimetableDate();\n",
+    "to": ""
+  },
+  {
+    "name": "the date sent at every tick",
+    "file": "src/app.js",
+    "from": "!configReady || timetableDate() === creditedDate",
+    "to": "!configReady"
+  },
+  {
+    "name": "a date sent before the configuration",
+    "file": "src/app.js",
+    "from": "!configReady || timetableDate()",
+    "to": "timetableDate()"
+  },
+  {
+    "name": "a date not sent is forgotten",
+    "file": "src/app.js",
+    "from": "      creditedDate = undefined;\n",
+    "to": ""
+  },
+  {
+    "name": "waiting for the configuration without the source",
+    "file": "src/app.js",
+    "from": "sendStatus(false, credited(message))",
+    "to": "sendStatus(false, message)"
+  },
+  {
+    "name": "the stop list without its date",
+    "file": "src/status.js",
+    "from": "inUse ?? stopListDate()",
+    "to": "inUse ?? ''"
+  },
+  {
+    "name": "one id unknown to Transitous loses the pole",
+    "file": "src/api/transitous.js",
+    "from": "if (lists.length === 0) throw",
+    "to": "if (lists.length < answers.length) throw"
+  },
+  {
+    "name": "Transitous down said as no departure",
+    "file": "src/api/transitous.js",
+    "from": "  if (lists.length === 0) throw answers[0].reason;\n",
     "to": ""
   }
 ]

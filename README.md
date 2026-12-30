@@ -20,7 +20,8 @@ integration has nothing to do with PEKA cards or accounts.
 **Data**: Source: ZTM Poznań, under the
 [terms of its open data](https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/).
 The data are processed: the times shown are computed by this integration, and
-its status line gives the publication date of the timetable in use.
+its status line gives, in every state, the source and the publication date of
+the timetable in use (of the stop list until a timetable is read).
 
 User documentation: [français](docs/fr.md) · [English](docs/en.md).
 
@@ -52,9 +53,14 @@ Requires Gladys **5.3.0** or later.
 - **Departures** (`src/api/realtime.js`): one read of the TripUpdates per
   interval (60 s by default, 30 s at least) whatever the number of stops. The
   delay of a trip applies to the stops ahead of it. A trip that is not in the
-  feed keeps its timetable time, shown as scheduled ("~").
+  feed keeps its timetable time, shown as scheduled ("~"); the feed never marks
+  a trip as canceled, so such a time may be the one of a canceled trip. A
+  vehicle still at its first stop leaves "now" at the earliest; over an hour
+  late, it does not run the trip. With two vehicles on one trip, a stop takes
+  the most advanced of those that have not passed it.
 - **The stop table** (`gtfs/stops.json`, `gtfs/routes.json`) is generated from
-  the static archives by `npm run update-stops` and ships with the image. It
+  the static archives (the last ordinary period and every later one, merged) by
+  `npm run update-stops` and ships with the image. It
   answers the stop search and the "near my home" suggestions without any
   request.
 - **Directions and stop descriptions**: [Transitous](https://transitous.org/sources/).

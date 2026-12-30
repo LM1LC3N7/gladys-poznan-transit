@@ -24,6 +24,7 @@
 
 import { createLogger } from '@gladysassistant/integration-sdk';
 import { gladysPollFrequency } from '../config.js';
+import { noteTimetableDate } from '../api/timetable.js';
 import { pollDevice } from './index.js';
 
 const logger = createLogger({ name: 'refresh' });
@@ -80,6 +81,8 @@ export async function refreshCreatedDevices(gladys, config) {
     }
   } finally {
     refreshing = false;
+    // Also without any device: the archive of the day changes at midnight.
+    noteTimetableDate();
   }
 }
 

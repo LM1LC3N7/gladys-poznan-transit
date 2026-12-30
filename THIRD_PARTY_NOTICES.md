@@ -33,8 +33,8 @@ Source: ZTM Poznań (Zarząd Transportu Miejskiego w Poznaniu)
 
 Terms: https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/
 
-The date the archives were read is written in the "generated" field of the two
-files.
+The two files name the archives they come from ("archives"), the date of their
+last publication ("published") and the day they were read ("generated").
 
 Changes made: the stop table keeps the code, name, position and GTFS stop_id
 of each stop pole, and the short name of each route. At run time, the

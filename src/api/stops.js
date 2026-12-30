@@ -22,7 +22,7 @@ const DATA_DIR = new URL('../../gtfs/', import.meta.url);
  *   ids: string[], query: string[] }} Stop
  */
 
-/** @type {{ stops: Stop[], byCode: Map<string, Stop> } | null} */
+/** @type {{ published: string, stops: Stop[], byCode: Map<string, Stop> } | null} */
 let table = null;
 /** @type {Record<string, string> | null} */
 let routes = null;
@@ -40,6 +40,7 @@ function loadStops() {
       query,
     }));
     table = {
+      published: raw.published,
       stops,
       byCode: new Map(stops.map((stop) => [stop.code, stop])),
     };
@@ -52,6 +53,11 @@ function loadRoutes() {
     routes = JSON.parse(readFileSync(new URL('routes.json', DATA_DIR), 'utf8')).routes;
   }
   return routes;
+}
+
+/** The publication date of the shipped stop list ("2026-12-30"). */
+export function stopListDate() {
+  return loadStops().published;
 }
 
 /**

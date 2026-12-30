@@ -1,6 +1,17 @@
 {
- "generated": "2026-12-24",
- "source": "https://www.ztm.poznan.pl/pl/dla-deweloperow/getGTFSFile/?file=20261215_20261223.zip",
+ "generated": "2026-12-30",
+ "published": "2026-12-30",
+ "source": "https://www.ztm.poznan.pl/otwarte-dane/gtfsfiles/",
+ "archives": [
+  "20270101_20270102.zip",
+  "20261230_20261231.zip",
+  "20261227_20261229.zip",
+  "20261226_20261226.zip",
+  "20261225_20261225.zip",
+  "20261223_20261224.zip",
+  "20261221_20261222.zip",
+  "20261215_20261223.zip"
+ ],
  "terms": "https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/",
  "routes": {
   "1": "1",

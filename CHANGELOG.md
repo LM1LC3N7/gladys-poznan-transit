@@ -23,7 +23,8 @@ the notes of the version's GitHub Release.
 - The closest stops suggested from the house location; stop search by name
   (Polish letters optional) or code, in the stop list shipped with the image.
 - Attribution of the data ("Source: ZTM Poznań", with the publication date of
-  the timetable) in the status line and the docs.
+  the timetable in use, or of the stop list before any timetable is read) in
+  every state of the status line, and in the docs.
 - Dashboard widget, scene trigger and scene action.
 - A pause per source after a 429, a 5xx, a feed taken off the server or no
   answer (1 minute doubling up to 6 hours, `Retry-After` kept), saved in

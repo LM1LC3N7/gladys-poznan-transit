@@ -112,11 +112,20 @@ day>.zip`), the size and the publication time of every archive still offered.
   another archive**: the `Content-Disposition` and `calendar.txt` are checked.
   Times run to 30:32; `calendar_dates.txt` is empty; `pickup_type` 1 at the
   last stop of a trip, 3 on demand. trip_ids are numbered anew by every
-  archive; `stop_code` is stable (2023 to 2026).
+  archive; `stop_code` is stable (2023 to 2026), a
+  `stop_id` nearly (two poles numbered anew on 2027-01-01).
 - **By day** (2026-12-30, 12 reads over 9 minutes, 501 trips): header 23 to
   32 s old; after the first stop, half of the delays under 45 s, 1 % over
-  10 minutes; at sequence 0, either under a minute or over an hour (garbage):
-  the 10-minute limit there cuts nothing real.
+  10 minutes. Read again every 30 s for 35 minutes the same day (71 reads):
+  at sequence 0, every vehicle left under 5 minutes late (338 departures seen,
+  the delay moving by -29 to +8 s in 90 % of them); one single report of 42
+  minutes, gone at the next read; the rest over 4 h 30 (a vehicle left on a
+  past trip). So the bound is an hour there too.
+- **Two entities may share a trip_id** (26 of 26 reads, then 14 of 71, on
+  2026-12-30), in an order that changes between reads; often one of the two has stopped reporting.
+  `delayAt` takes the most advanced vehicle that has not passed the stop.
+- **No trip is ever marked CANCELED** (501 of 501 SCHEDULED, 2026-12-30): a
+  canceled trip is only missing from the feed, like one not started yet.
 - **Night buses written twice** around a holiday (seen on 2026-12-24 and 25):
   27:00 of a day and 3:00 of the next. `boardFromFeed` keeps one: same route,
   headsign and instant on two service days. The feed names trips of both days.
@@ -127,7 +136,8 @@ day>.zip`), the size and the publication time of every archive still offered.
   minutes (night of 2026-12-24, 5 trips) saw timetable + delay count down to
   about now, then the sequence move on, the same as in `vehicle_positions.pb`.
   At sequence 0 the delay is the time since the scheduled start and grows while
-  the vehicle waits (over five hours seen); hence the bounds on delays.
+  the vehicle waits (over five hours seen); hence the bound of an hour, the same
+  at every sequence so that a vehicle leaving late does not jump.
 - **No alerts feed.** `vehicle_positions.pb` exists and is not read.
 - **Transitous**: ids are `pl-Poznań_<stop_id>`. Usage policy: open-source
   non-commercial, User-Agent with a contact, stay light: keep the caches.

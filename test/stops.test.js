@@ -12,13 +12,15 @@ import {
   routeLabel,
   searchStops,
   stopByCode,
+  stopListDate,
   stopsNear,
 } from '../src/api/stops.js';
 import {
   buildRoutes,
   buildStops,
-  ordinaryArchive,
+  mergeStops,
   parseCsv,
+  tableArchives,
   routeLabel as gtfsRouteLabel,
   zipEntries,
 } from '../scripts/update-stops.mjs';
@@ -52,6 +54,8 @@ test('the shipped table: a code per pole, and the lines of the day and of the ni
     assert.ok(lat > 51.9 && lat < 53 && lon > 16 && lon < 17.8, `${code}: ${lat}, ${lon}`);
   }
   assert.equal(new Set(stops.map(([code]) => code)).size, stops.length);
+  // A pole of the January archive only, one of the ordinary period only.
+  for (const code of ['JANT01', 'RCKA91', 'WILC44', 'RKAP71']) assert.ok(stopByCode(code), code);
   const { routes } = read('gtfs/routes.json');
   // A tram, a bus, a night bus, a replacement tram.
   for (const route of ['5', '171', '219', 'T7']) assert.equal(routes[route], route);
@@ -100,18 +104,37 @@ test('the search matches every word of the query, or the code itself', () => {
   assert.deepEqual(searchStops('   '), []);
 });
 
-test('the table is generated from an ordinary period, not from a holiday', () => {
+test('the table merges the last ordinary period and every archive after it', () => {
   const list = [
-    // The holidays: short, and without the school lines.
-    '20261224_20261226.zip',
+    // Older than the last ordinary period: its poles that are gone are closed.
+    '20261201_20261218.zip',
+    // The holidays leave the school lines out.
+    '20261223_20261224.zip',
     '20261215_20261223.zip',
-    '20261201_20261214.zip',
-    // Long, but too old, or not started yet.
-    '20261001_20261130.zip',
+    '20261221_20261222.zip',
+    // Not started yet: its new poles are already in.
     '20270101_20270228.zip',
   ].map((name) => ({ name }));
-  assert.equal(ordinaryArchive(list, new Date('2026-12-24T12:00:00Z')), '20261201_20261214.zip');
-  assert.throws(() => ordinaryArchive(list, new Date('2027-06-01T12:00:00Z')), /No recent archive/);
+  const names = (now) => tableArchives(list, new Date(now)).map(({ name }) => name.slice(0, 8));
+  assert.deepEqual(names('2026-12-30T12:00:00Z'), ['20270101', '20261223', '20261221', '20261215']);
+  assert.deepEqual(names('2027-01-02T12:00:00Z'), ['20270101']);
+  assert.throws(() => names('2026-11-30T12:00:00Z'), /No ordinary period/);
+});
+
+test('a merged stop keeps the newest name and every id it had', () => {
+  const newest = [
+    ['REMO01', 'Rezerwat Meteoryt Morasko', 52.4, 16.8, ['4694'], ['4694']],
+    ['JANT01', 'Jantar', 52.3, 16.9, ['4687'], ['4687']],
+  ];
+  const older = [
+    ['REMO01', 'Rezerwat Morasko', 52.5, 16.9, ['1632'], ['1632']],
+    ['WILC44', 'Wilczak', 52.42, 16.94, ['3806'], ['3806']],
+  ];
+  assert.deepEqual(mergeStops([newest, older]), [
+    newest[1],
+    ['REMO01', 'Rezerwat Meteoryt Morasko', 52.4, 16.8, ['4694', '1632'], ['4694', '1632']],
+    older[1],
+  ]);
 });
 
 test('the CSV parser handles quotes, commas in fields and a byte order mark', () => {
@@ -194,7 +217,11 @@ test('the terms and the attribution travel with the data and every text', () => 
   for (const path of ['gtfs/stops.json', 'gtfs/routes.json']) {
     const table = JSON.parse(read(path));
     assert.equal(table.terms, url, `${path} lacks the terms field`);
-    assert.match(table.generated, /^\d{4}-\d\d-\d\d$/, `${path} lacks its date`);
+    for (const field of ['generated', 'published']) {
+      assert.match(table[field], /^\d{4}-\d\d-\d\d$/, `${path} lacks its ${field} date`);
+    }
+    assert.ok(table.archives.length > 1, `${path}: several archives`);
   }
-  assert.ok(read('scripts/update-stops.mjs').includes('NETWORK.gtfs.termsUrl'));
+  assert.equal(stopListDate(), JSON.parse(read('gtfs/stops.json')).published);
+  assert.ok(read('scripts/update-stops.mjs').includes('gtfs.termsUrl'));
 });

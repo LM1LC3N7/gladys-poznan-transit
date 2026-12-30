@@ -218,7 +218,7 @@ const sameArchive = (a, b) => a.name === b.name && a.size === b.size && a.date =
  * @typedef {{ codes: Set<string>, visits: Map<string, { trip: string,
  *   sequence: number, time: number, headsign: string }[]>,
  *   trips: Map<string, { route: string, headsign: string,
- *     directionId: number | undefined, service: string }>,
+ *     directionId: number | undefined, service: string, start: number }>,
  *   tripIds: Set<string>, runs: (service: string, date: string) => boolean }} Tables
  */
 
@@ -301,7 +301,9 @@ export async function readArchive(bytes, name, codes) {
     FILE_BOUNDS,
   );
   const visits = new Map();
-  const wantedTrips = new Set();
+  /** The scheduled start of each trip of a visit: its first row. */
+  const starts = new Map();
+  let head = { trip: null, time: '' };
   let stopTimes = 0;
   await readCsvColumns(
     zip,
@@ -317,6 +319,9 @@ export async function readArchive(bytes, name, codes) {
     ],
     (row) => {
       stopTimes += 1;
+      if (row.trip_id !== head.trip) {
+        head = { trip: row.trip_id, time: row.departure_time || row.arrival_time };
+      }
       const code = codeOfStop.get(row.stop_id);
       // pickup_type 1: the vehicle ends there, nobody boards.
       if (code === undefined || row.pickup_type === '1') return;
@@ -327,7 +332,7 @@ export async function readArchive(bytes, name, codes) {
       visits
         .get(code)
         .push({ trip: row.trip_id, sequence, time, headsign: row.stop_headsign ?? '' });
-      wantedTrips.add(row.trip_id);
+      if (!starts.has(row.trip_id)) starts.set(row.trip_id, gtfsSeconds(head.time) ?? time);
     },
     STOP_TIMES_BOUNDS,
   );
@@ -339,12 +344,13 @@ export async function readArchive(bytes, name, codes) {
     ['route_id', 'service_id', 'trip_id', 'trip_headsign', 'direction_id'],
     (row) => {
       tripIds.add(row.trip_id);
-      if (!wantedTrips.has(row.trip_id)) return;
+      if (!starts.has(row.trip_id)) return;
       trips.set(row.trip_id, {
         route: labels.get(row.route_id) ?? row.route_id,
         headsign: row.trip_headsign ?? '',
         directionId: row.direction_id ? Number(row.direction_id) : undefined,
         service: row.service_id,
+        start: starts.get(row.trip_id),
       });
     },
     FILE_BOUNDS,
@@ -568,6 +574,7 @@ async function loadIndex() {
       if (!held.has(archive.name)) held.set(archive.name, identity(archive));
     }
     attemptedAt = Math.max(attemptedAt, monoOf(saved.attemptedAt));
+    noteTimetableDate();
     return 'read';
   } catch (err) {
     logger.warn(`Timetable in /data ignored (${err.message}): the next list rewrites it`);
@@ -637,6 +644,7 @@ async function download(archive) {
     archive.name,
   ).catch(() => false);
   held.set(archive.name, { ...identity(archive), tables, ...(saved ? {} : { bytes }) });
+  noteTimetableDate();
   logger.info(`Timetable ${archive.name} read (published ${archive.date})`);
 }
 
@@ -733,6 +741,7 @@ function extract(name) {
     } catch (err) {
       logger.warn(`Timetable ${name} not read from /data: ${err.code ?? err.message}`);
       if (held.get(name) === archive) held.delete(name);
+      noteTimetableDate();
     }
   });
 }
@@ -816,12 +825,35 @@ export function noteFeedTrips(days, tripIds) {
 }
 
 /**
- * The publication date of the timetable of today ("2026-12-23"), or null: the
- * attribution of the data names it.
+ * The publication date of the timetable in use today ("2026-12-23"), or null:
+ * the attribution of the data names it. Like `daysAt`, the archive that covered
+ * the day before the one of the list goes on serving until that one is read.
  */
 export function timetableDate() {
-  const archive = archiveOfDay(listed, localDay(clock.now()).date);
-  return (archive && held.get(archive.name)?.date.slice(0, 10)) ?? null;
+  const { date } = localDay(clock.now());
+  const wanted = archiveOfDay(listed, date);
+  const inUse = (wanted && held.get(wanted.name)) ?? archiveOfDay([...held.values()], date);
+  return inUse?.date.slice(0, 10) ?? null;
+}
+
+/** @type {(() => unknown) | null} */
+let listener = null;
+
+/**
+ * Called when `timetableDate` may have changed; it is up to the listener to
+ * compare. @param {(() => unknown) | null} fn
+ */
+export function setTimetableListener(fn) {
+  listener = fn;
+}
+
+/** Tell the listener to look at the date. Its errors are its own. */
+export function noteTimetableDate() {
+  try {
+    Promise.resolve(listener?.()).catch(() => {});
+  } catch {
+    // The status line is best effort.
+  }
 }
 
 /**

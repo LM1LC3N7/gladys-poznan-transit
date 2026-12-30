@@ -62,7 +62,18 @@ minutes ».
   est de 30 secondes. L’heure affichée est celle des horaires plus le retard.
 - **Un bus ou un tramway absent du flux** (il n’a pas encore commencé sa
   course, ou il ne transmet pas sa position) s’affiche à l’heure des horaires,
-  avec un **~**.
+  avec un **~**. Le flux ne dit pas quelles courses sont supprimées : une heure
+  avec un **~** peut être celle d’un bus ou d’un tramway **supprimé**, et elle
+  descend alors jusqu’à 0 sans que rien n’arrive.
+- **Un bus ou un tramway retenu à son premier arrêt** après son heure reste
+  affiché : 0 minute à cet arrêt et, plus loin, l’attente comme s’il partait
+  maintenant. Elle ne descend pas tant qu’il n’est pas parti : aucune scène ne
+  se lance pour rien.
+- **Au-delà d’une heure de retard**, un véhicule est retiré de l’affichage :
+  dans le flux, c’est alors un véhicule resté sur une course qu’il ne fait pas.
+- **Deux véhicules sur la même course** (cela arrive dans le flux) : chaque
+  arrêt affiche le prochain à venir, le plus avancé sur la ligne parmi ceux qui
+  ne sont pas encore passés à cet arrêt.
 - **Directions et descriptions des arrêts** : Transitous, un service
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration interroge de nouveau).
@@ -73,7 +84,7 @@ minute, puis 2, 4… jusqu’à 6 heures, ou plus longtemps s’il le demande
 (`Retry-After`, plafonné à 6 heures). Cette pause survit à un redémarrage de
 l’intégration. Une lecture en échec ne change rien sur les appareils ; après 3
 lectures en échec d’affilée (ou 5 minutes), ils affichent 999, une ligne vide
-et « Pas de données pour le moment » dans le résumé, et la ligne d’état de
+et « Pas de données pour l’instant » dans le résumé, et la ligne d’état de
 l’intégration dit pourquoi, jusqu’à la prochaine bonne lecture. Le widget et
 l’action de scène le disent aussi. Un flux temps réel daté de plus de 10
 minutes est traité de la même façon : ses horaires ne sont pas affichés.
@@ -136,12 +147,29 @@ Les lignes sont nommées par leur numéro, comme sur les panneaux : `5`, `14`,
 | « indiquez l’adresse de votre maison »                       | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez de nouveau la configuration de l’intégration.          |
 | « Gladys n’a pas partagé la position de votre maison »       | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des codes d’arrêt.                                       |
 | Rien dans l’onglet Découverte                                | Lisez le message de la page de configuration : il dit ce qui manque.                                                            |
-| « L’arrêt … n’est pas dans la liste des arrêts Poznań GTFS » | Vérifiez le code avec **Chercher un arrêt**. Un tout nouvel arrêt arrive avec la version suivante de l’intégration.             |
+| « L’arrêt … n’est pas dans la liste des arrêts Poznań GTFS » | Vérifiez le code avec **Chercher un arrêt** ; voir « Un poteau absent de la liste » ci-dessous.                                 |
 | « Les horaires Poznań GTFS sont en cours de lecture »        | Attendez une minute ou deux : les horaires du jour se téléchargent.                                                             |
 | « Les horaires Poznań GTFS du jour n’ont pas pu être lus »   | Rien à faire : l’intégration réessaie seule dans l’heure. Vérifiez que Gladys a accès à internet.                               |
 | « Poznań GTFS a mal répondu ces derniers temps »             | Rien à faire : l’intégration réessaie seule, à l’heure indiquée ; les appareils affichent 999.                                  |
 | Un arrêt reste à 999                                         | Aucun passage dans les 12 prochaines heures, ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                 |
 | Tous les passages portent un ~                               | Les bus et tramways de cet arrêt ne sont pas dans le flux temps réel (pas encore partis) : les heures sont celles des horaires. |
+
+### Un poteau absent de la liste
+
+La liste des arrêts est livrée avec chaque version de l’intégration. Elle
+contient les poteaux des horaires publiés le jour où elle a été faite, y compris
+ceux à venir. Un poteau ouvert plus tard, ou provisoire, n’y est pas :
+
+- **Chercher un arrêt** ne le montre pas, et il n’est pas proposé près de chez
+  vous ;
+- si vous tapez son code dans **Arrêts**, il est quand même proposé dans
+  l’onglet **Découverte**, sous le nom « Poznań – arrêt » et son code. Une fois
+  ajouté, il affiche 999 et « Pas de données pour l’instant », et le message en
+  haut de la page de configuration dit « L’arrêt … n’est pas dans la liste des
+  arrêts Poznań GTFS ».
+
+Retirez-le et prenez un poteau voisin en attendant la version suivante de
+l’intégration, ou donnez-nous son code sur le forum Gladys.
 
 ## Vie privée, données et licences
 
@@ -153,8 +181,10 @@ Les lignes sont nommées par leur numéro, comme sur les panneaux : `5`, `14`,
   [conditions des données ouvertes de Poznań](https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/).
   Les données sont **traitées** : les heures affichées sont calculées par
   l’intégration à partir des horaires et des retards. La ligne d’état de
-  l’intégration donne la date de publication des horaires utilisés. Les données
-  sont fournies « telles quelles », sans garantie.
+  l’intégration donne toujours la source et la date des données : la date de
+  publication des horaires utilisés ou, tant qu’aucun horaire n’est lu, celle de
+  la liste des arrêts. Les données sont fournies « telles quelles », sans
+  garantie.
 - ZTM et MPK et leurs logos sont ou peuvent être des noms et des marques de
   leurs propriétaires ; cette intégration est non officielle, ni affiliée ni
   approuvée par eux, et n’utilise aucun logo.

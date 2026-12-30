@@ -10,12 +10,14 @@
 // this script before a release when the operator adds stops (a code missing
 // from the table is reported to the user as unknown).
 //
-//   npm run update-stops                          the longest period in progress
-//   npm run update-stops 20261215_20261223.zip    this archive
+//   npm run update-stops                          the ordinary period and what follows
+//   npm run update-stops 20261215_20261223.zip    these archives (one or several)
 //
-// The archives of the holidays leave out the stops of the school and night
-// lines: a table is generated from an ordinary period, the longest one of the
-// list that started less than a month ago.
+// No archive holds every pole: the ones of the holidays leave out the stops of
+// the school lines, and a coming one already has the poles that open with it.
+// The table merges the last ordinary period (a week or more) with every
+// archive that starts after it, the coming ones included. Older archives are
+// left out: a pole only they have is closed.
 //
 // No dependency: the archive is read with a minimal ZIP reader (central
 // directory + raw inflate, both in node:zlib's reach) and a CSV parser that
@@ -24,7 +26,7 @@
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { parseCsv, zipEntries } from '../src/api/gtfsZip.js';
-import { parseList } from '../src/api/timetable.js';
+import { addDays, localDay, parseList } from '../src/api/timetable.js';
 import { NETWORK } from '../src/network.js';
 import { USER_AGENT } from '../src/api/http.js';
 
@@ -93,60 +95,108 @@ async function download(url) {
   return response;
 }
 
+/** An archive of this many days is an ordinary period, not a holiday. */
+const ORDINARY_DAYS = 7;
+
 /**
- * The archive of an ordinary period: the longest one in progress, or which
- * started within the last 30 days.
- * @param {{ name: string }[]} list see `parseList`
+ * The archives the table merges, the one that starts last first: the last
+ * ordinary period in progress or over, and every archive that starts after it.
+ * @template {{ name: string }} T
+ * @param {T[]} list see `parseList`
  * @param {Date} [now]
+ * @returns {T[]}
  */
-export function ordinaryArchive(list, now = new Date()) {
-  const day = (time) => new Date(time).toISOString().slice(0, 10).replaceAll('-', '');
-  const today = day(now.getTime());
-  const oldest = day(now.getTime() - 30 * 86_400_000);
-  const length = ({ name }) => {
-    const at = (date) => Date.UTC(date.slice(0, 4), date.slice(4, 6) - 1, date.slice(6, 8));
-    const [from, to] = name.split(/[_.]/);
-    return at(to) - at(from);
-  };
-  const candidates = list.filter(
-    ({ name }) => name.slice(0, 8) >= oldest && name.slice(0, 8) <= today,
+export function tableArchives(list, now = new Date()) {
+  const { date: today } = localDay(now.getTime());
+  const periods = list
+    .map((item) => {
+      const [start, end] = item.name.split(/[_.]/);
+      return { item, start, end };
+    })
+    .sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
+  const ordinary = periods.find(
+    ({ start, end }) => start <= today && end >= addDays(start, ORDINARY_DAYS - 1),
   );
-  if (candidates.length === 0) throw new Error('No recent archive in the list');
-  return candidates.reduce((best, item) => (length(item) > length(best) ? item : best)).name;
+  if (!ordinary) throw new Error('No ordinary period in the list');
+  return periods.filter(({ start }) => start >= ordinary.start).map(({ item }) => item);
+}
+
+/**
+ * One table out of the ones of several archives, the newest first: its name
+ * and position win, and a pole numbered anew keeps every stop_id it had (the
+ * directory of Transitous may still speak of the other one).
+ * @param {ReturnType<typeof buildStops>[]} tables
+ * @returns {ReturnType<typeof buildStops>}
+ */
+export function mergeStops(tables) {
+  const byCode = new Map();
+  for (const [code, name, lat, lon, ids] of tables.flat()) {
+    const known = byCode.get(code);
+    const merged = [...new Set([...(known?.[4] ?? []), ...ids])];
+    byCode.set(
+      code,
+      known ? [...known.slice(0, 4), merged, merged] : [code, name, lat, lon, merged, merged],
+    );
+  }
+  return [...byCode.values()].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }));
+}
+
+/** The stops and the routes of an archive. @param {string} name */
+async function readTables(name) {
+  const response = await download(NETWORK.gtfs.archiveUrl(name));
+  // An unknown name is answered 200, with another archive.
+  if (!(response.headers.get('content-disposition') ?? '').includes(name)) {
+    throw new Error(`${name} is not on the server`);
+  }
+  const entries = zipEntries(Buffer.from(await response.arrayBuffer()));
+  const read = (file) => {
+    const entry = entries.get(file);
+    if (!entry) throw new Error(`${name}: ${file} missing from the archive`);
+    return parseCsv(entry().toString('utf8'));
+  };
+  return { stops: buildStops(read('stops.txt')), routes: buildRoutes(read('routes.txt')) };
 }
 
 async function main() {
   const generated = new Date().toISOString().slice(0, 10);
   const { gtfs } = NETWORK;
+  const list = parseList(await (await download(gtfs.listUrl)).text());
+  const names = process.argv.slice(2);
+  const unknown = names.filter((name) => !list.some((item) => item.name === name));
+  if (unknown.length > 0) throw new Error(`Not in the list: ${unknown.join(', ')}`);
   const wanted =
-    process.argv[2] ?? ordinaryArchive(parseList(await (await download(gtfs.listUrl)).text()));
-  const source = gtfs.archiveUrl(wanted);
-  const response = await download(source);
-  // An unknown name is answered 200, with another archive.
-  if (!(response.headers.get('content-disposition') ?? '').includes(wanted)) {
-    throw new Error(`${wanted} is not on the server`);
-  }
-  const entries = zipEntries(Buffer.from(await response.arrayBuffer()));
-  const read = (name) => {
-    const entry = entries.get(name);
-    if (!entry) throw new Error(`${wanted}: ${name} missing from the archive`);
-    return parseCsv(entry().toString('utf8'));
+    names.length > 0 ? list.filter(({ name }) => names.includes(name)) : tableArchives(list);
+  wanted.sort((a, b) => b.name.localeCompare(a.name));
+  const tables = [];
+  for (const { name } of wanted) tables.push(await readTables(name));
+  const stops = mergeStops(tables.map((table) => table.stops));
+  const routes = Object.fromEntries(
+    Object.entries(Object.assign({}, ...tables.map((table) => table.routes).reverse())).sort(
+      ([a], [b]) => a.localeCompare(b, 'en', { numeric: true }),
+    ),
+  );
+  // The date the terms ask for: the last publication among the archives read.
+  const published = wanted
+    .map(({ date }) => date.slice(0, 10))
+    .sort()
+    .at(-1);
+  const head = {
+    generated,
+    published,
+    source: gtfs.listUrl,
+    archives: wanted.map(({ name }) => name),
+    terms: gtfs.termsUrl,
   };
-  const stops = buildStops(read('stops.txt'));
-  const routes = buildRoutes(read('routes.txt'));
 
   mkdirSync('gtfs', { recursive: true });
   // One stop per line: the diff of a regeneration then reads stop by stop.
   writeFileSync(
     'gtfs/stops.json',
-    `{"generated":"${generated}","source":${JSON.stringify(source)},"terms":${JSON.stringify(NETWORK.gtfs.termsUrl)},"stops":[\n` +
+    `${JSON.stringify(head).slice(0, -1)},"stops":[\n` +
       stops.map((stop) => JSON.stringify(stop)).join(',\n') +
       '\n]}\n',
   );
-  writeFileSync(
-    'gtfs/routes.json',
-    `${JSON.stringify({ generated, source, terms: NETWORK.gtfs.termsUrl, routes }, null, 1)}\n`,
-  );
+  writeFileSync('gtfs/routes.json', `${JSON.stringify({ ...head, routes }, null, 1)}\n`);
   console.log(`${stops.length} stop codes, ${Object.keys(routes).length} routes written to gtfs/`);
 }
 

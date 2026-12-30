@@ -9,7 +9,7 @@ import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 import { FEED, useTimetable, world } from './helpers/fixtures.js';
 import { normalizeConfig } from '../src/config.js';
-import { pollDevice } from '../src/devices/index.js';
+import { buildDiscoveredDevices, pollDevice } from '../src/devices/index.js';
 import { clearPollSchedule } from '../src/devices/pollSchedule.js';
 import { clearStateCache } from '../src/devices/stateCache.js';
 import { clearReadings } from '../src/devices/readings.js';
@@ -162,6 +162,8 @@ test('every created device in outage: the integration is not "connected"', async
   const status = describeStatus(gladys, config);
   assert.equal(status.connected, false);
   assert.match(status.message.en, /Every device shows/);
+  assert.ok(status.message.en.endsWith(attribution().en), status.message.en);
+  assert.ok(status.message.fr.endsWith(attribution().fr), status.message.fr);
 });
 
 test('the timetable missing is an outage too, never an empty board', async (t) => {
@@ -173,4 +175,27 @@ test('the timetable missing is an outage too, never an empty board', async (t) =
   }
   assert.equal(lastText(gladys, `${STOP_ID}:departures`), NO_DATA_SUMMARY.fr);
   assert.match(describeStatus(gladys, config).message.fr, /horaires .* n’ont pas pu être lus/);
+});
+
+test('a pole missing from the stop list: offered, then 999 and what to do', async (t) => {
+  await useTimetable(t);
+  const typed = normalizeConfig({ stops: 'NOWY01', nearby_stops: 0, language: 'en' });
+  const gladys = createFakeGladys();
+  const calls = stubFetch(world(Date.now(), []));
+  // What docs/en.md says of it: offered in Discovery under its code…
+  const [device] = buildDiscoveredDevices(gladys, typed);
+  assert.equal(device.name, 'Poznań – stop NOWY01');
+  assert.match(describeStatus(gladys, typed).message.en, /^Ready: 1 stop to add/);
+  // … and once added, unknown after three reads, the status line telling why.
+  gladys.devices = [{ external_id: device.external_id, name: device.name, params: device.params }];
+  for (let i = 0; i < OUTAGE_AFTER_FAILURES; i += 1) {
+    clearPollSchedule();
+    await assert.rejects(pollDevice(gladys, gladys.devices[0], typed), /Unknown stop NOWY01/);
+  }
+  assert.equal(lastState(gladys, `${device.external_id}:departure_1`), NO_DEPARTURE_MINUTES);
+  assert.match(
+    describeStatus(gladys, typed).message.en,
+    /^Stop NOWY01 is not in the Poznań GTFS stop list: .*update the integration/,
+  );
+  assert.equal(calls.length, 0);
 });

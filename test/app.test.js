@@ -12,7 +12,17 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
-import { FEED, tripFeed, useTimetable, world } from './helpers/fixtures.js';
+import {
+  ARCHIVE,
+  archiveAnswer,
+  FEED,
+  gtfsZip,
+  LIST,
+  listPage,
+  tripFeed,
+  useTimetable,
+  world,
+} from './helpers/fixtures.js';
 import { refreshCreatedDevices, stopRefreshLoop } from '../src/devices/refreshLoop.js';
 import { normalizeConfig } from '../src/config.js';
 import { clearPollSchedule } from '../src/devices/pollSchedule.js';
@@ -22,6 +32,16 @@ import { clearOutages, setOutageListener } from '../src/devices/outage.js';
 import { clearSceneMemory } from '../src/scenes/triggers.js';
 import { clearRealtimeCache } from '../src/api/realtime.js';
 import { clearSuggestions } from '../src/devices/suggestions.js';
+import { stopListDate } from '../src/api/stops.js';
+import {
+  LIST_CHECK_MS,
+  refreshTimetable,
+  resetTimetable,
+  setTimetableClock,
+  setTimetableDir,
+  setTimetableListener,
+  startTimetable,
+} from '../src/api/timetable.js';
 
 const STOP_ID = 'transit-stop:RKAP71';
 const RAW_CONFIG = { stops: 'RKAP71', nearby_stops: 0, language: 'fr' };
@@ -148,6 +168,7 @@ afterEach(() => {
   stopRefreshLoop();
   restoreFetch();
   setOutageListener(null);
+  setTimetableListener(null);
 });
 
 test('start reads the pauses of the previous run, then connects', async () => {
@@ -333,4 +354,170 @@ test('a refresh tick finding the previous one still running reads nothing', asyn
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+// --- The source, the date and the processing of the data, in every state ------
+
+const STOP_LIST_CREDIT = `Source: ZTM Poznań, stop list published on ${stopListDate()}, processed by this integration.`;
+const credit = (date) =>
+  `Source: ZTM Poznań, timetable published on ${date}, times computed by this integration.`;
+const lastStatus = (gladys) => gladys.connectionStatuses.at(-1).message.en;
+const NAME = '20261220_20270110.zip';
+// Wednesday 23 December 2026, 14:00 in Poznań.
+const NOON = Date.UTC(2026, 11, 23, 13);
+
+/** An app on a timetable of its own, on a clock the test moves. */
+async function creditedApp(t, { config = RAW_CONFIG, created = true } = {}) {
+  const dir = await useTimetable(t);
+  const time = { now: NOON, mono: 1_000_000 };
+  const setClock = () => setTimetableClock({ now: () => time.now, monotonic: () => time.mono });
+  setClock();
+  let rows = [{ name: NAME, date: '20.12.2026, 08:00:00' }];
+  stubFetch({
+    [FEED]: () => tripFeed([]),
+    [LIST]: () => listPage(rows),
+    [ARCHIVE]: (url) => {
+      const { name } = rows.find((row) => url.includes(row.name));
+      const [first, last] = name.replace('.zip', '').split('_');
+      const trips = [{ id: 'a', service: 'S', calls: [{ time: 43_200 }] }];
+      return archiveAnswer(name, gtfsZip({ calendar: [['S', first, last]], trips }));
+    },
+  });
+  const gladys = wiredGladys({ getConfig: () => config });
+  if (!created) gladys.devices = [];
+  createApp({
+    gladys,
+    logger: silent,
+    pauses: pauses(),
+    timers: manualTimers(),
+    timetable: idleTimetable(),
+  });
+  return {
+    gladys,
+    /** What a tick of the refresh loop does, its interval elapsed. */
+    tick: () => refreshCreatedDevices(gladys, normalizeConfig(config)),
+    advance(ms) {
+      time.now += ms;
+      time.mono += ms;
+    },
+    list: (next) => (rows = next),
+    /** Another run on the same /data. */
+    async restart() {
+      await resetTimetable();
+      setTimetableDir(dir);
+      setClock();
+    },
+  };
+}
+
+test('the date of the timetable shows once it is read, and is said once', async (t) => {
+  const { gladys, tick, advance, list } = await creditedApp(t);
+  await gladys.handlers.events.connected();
+  await until(() => lastStatus(gladys).endsWith(credit('2026-12-20')), 'the date');
+  assert.equal(lastStatus(gladys), `Connected. Watching 1 stop. ${credit('2026-12-20')}`);
+  const said = gladys.connectionStatuses.length;
+  await tick();
+  await tick();
+  assert.equal(gladys.connectionStatuses.length, said, 'nothing changed, nothing sent');
+  // The first refresh over, its save to /data included.
+  await refreshTimetable();
+  // The archive published again: its new date, once.
+  list([{ name: NAME, date: '23.12.2026, 07:48:20' }]);
+  advance(LIST_CHECK_MS);
+  await refreshTimetable();
+  await tick();
+  assert.equal(gladys.connectionStatuses.length, said + 1);
+  assert.ok(lastStatus(gladys).endsWith(credit('2026-12-23')), lastStatus(gladys));
+});
+
+test('after a restart, the date comes from /data without any read', async (t) => {
+  const { gladys, restart } = await creditedApp(t);
+  await gladys.handlers.events.connected();
+  await until(() => lastStatus(gladys).endsWith(credit('2026-12-20')), 'the date');
+  stopRefreshLoop();
+  await restart();
+  // Gladys answers first: the list of stops is all there is…
+  await gladys.handlers.scan();
+  assert.ok(lastStatus(gladys).endsWith(STOP_LIST_CREDIT), lastStatus(gladys));
+  // … then /data does, before any read of a stop.
+  assert.equal(await startTimetable(), 'read');
+  assert.ok(lastStatus(gladys).endsWith(credit('2026-12-20')), lastStatus(gladys));
+});
+
+test('a stop still to add: the source and the date are there all the same', async (t) => {
+  const { gladys } = await creditedApp(t, { config: { ...RAW_CONFIG, stops: 'RKAP71, POGL42' } });
+  await gladys.handlers.events.connected();
+  await until(() => lastStatus(gladys).endsWith(credit('2026-12-20')), 'the date');
+  assert.match(lastStatus(gladys), /^Ready: 1 stop to add\./);
+});
+
+test('no stop chosen: the date of the stop list, then the one of the archive in /data', async (t) => {
+  const { gladys, tick, advance, list } = await creditedApp(t, {
+    config: { nearby_stops: 0 },
+    created: false,
+  });
+  await gladys.handlers.events.connected();
+  assert.match(lastStatus(gladys), /^Nothing to watch yet/);
+  assert.ok(lastStatus(gladys).endsWith(STOP_LIST_CREDIT), lastStatus(gladys));
+  const { fr } = gladys.connectionStatuses.at(-1).message;
+  assert.match(fr, /Source : ZTM Poznań, liste des arrêts publiée le \d\d\/\d\d\/\d{4}, traitée/);
+  // Archives of a stop removed since: today's, and the one of tomorrow.
+  list([
+    { name: '20261220_20261223.zip', date: '20.12.2026, 08:00:00' },
+    { name: '20261224_20270110.zip', date: '22.12.2026, 08:00:00' },
+  ]);
+  await refreshTimetable();
+  assert.ok(lastStatus(gladys).endsWith(credit('2026-12-20')), lastStatus(gladys));
+  // Midnight: another archive, seen by the next tick though nothing is read.
+  advance(11 * 3_600_000);
+  await tick();
+  assert.ok(lastStatus(gladys).endsWith(credit('2026-12-22')), lastStatus(gladys));
+});
+
+test('a date Gladys did not take is sent again at the next tick', async (t) => {
+  const { gladys, tick } = await creditedApp(t, { config: { nearby_stops: 0 }, created: false });
+  await gladys.handlers.events.connected();
+  const { setConnectionStatus } = gladys;
+  gladys.setConnectionStatus = async () => {
+    throw new Error('not connected');
+  };
+  await refreshTimetable();
+  assert.ok(lastStatus(gladys).endsWith(STOP_LIST_CREDIT));
+  gladys.setConnectionStatus = setConnectionStatus;
+  await tick();
+  assert.ok(lastStatus(gladys).endsWith(credit('2026-12-20')), lastStatus(gladys));
+});
+
+test('waiting for the configuration, or failing to start: the source is said too', async (t) => {
+  await useTimetable(t);
+  const gladys = wiredGladys({
+    getConfig: (call) => {
+      if (call === 1) throw new Error('busy');
+      return RAW_CONFIG;
+    },
+  });
+  const timers = manualTimers();
+  feeds();
+  createApp({ gladys, logger: silent, pauses: pauses(), timers, timetable: idleTimetable() });
+  await gladys.handlers.events.connected();
+  assert.match(lastStatus(gladys), /^Waiting for the configuration/);
+  assert.ok(lastStatus(gladys).endsWith(STOP_LIST_CREDIT));
+  gladys.publishDiscoveredDevices = async () => {
+    throw new Error('refused');
+  };
+  stopRefreshLoop();
+  gladys.devices = [];
+  await timers.fireAll();
+  assert.match(lastStatus(gladys), /^Initialization failed/);
+  assert.ok(lastStatus(gladys).endsWith(STOP_LIST_CREDIT));
+});
+
+test('a timetable read while the configuration is awaited does not hide the wait', async (t) => {
+  const { gladys } = await creditedApp(t);
+  gladys.getConfig = async () => {
+    throw new Error('busy');
+  };
+  await gladys.handlers.events.connected();
+  await refreshTimetable();
+  assert.match(lastStatus(gladys), /^Waiting for the configuration/);
 });

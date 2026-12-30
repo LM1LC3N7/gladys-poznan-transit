@@ -39,6 +39,21 @@ test('a stop code is asked by its GTFS id, with a User-Agent', async () => {
   await assert.rejects(stopTimes('00000'), TransitousError);
 });
 
+test('a pole numbered anew: the id Transitous does not know costs nothing', async () => {
+  // REMO01 is 1632 until the end of 2026, then 4694.
+  const gone = { status: 404, body: '{"error":"stop_found=false"}' };
+  const answer = (known) => (url) =>
+    url.includes(`_${known}&`) ? stopTimesPayload(NOW, [{ minutes: 3, stopId: known }]) : gone;
+  for (const known of ['1632', '4694']) {
+    restoreFetch();
+    stubFetch({ '/v5/stoptimes': answer(known) });
+    assert.equal((await stopTimes('REMO01')).length, 1, known);
+  }
+  restoreFetch();
+  stubFetch({ '/v5/stoptimes': gone });
+  await assert.rejects(stopTimes('REMO01'), TransitousError);
+});
+
 test('the departures: route labels from the table, other poles and termini dropped', async () => {
   stubFetch({
     '/v5/stoptimes': stopTimesPayload(NOW, [

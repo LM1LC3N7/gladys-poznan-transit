@@ -31,6 +31,8 @@ import {
   setTimetableReader,
   startTimetable,
   stopTimetable,
+  noteTimetableDate,
+  setTimetableListener,
   timetableDate,
   TimetableError,
   timetableFor,
@@ -226,6 +228,7 @@ test('an archive keeps the visits of the watched stops where one can board', asy
     headsign: 'Górczyn, pętla',
     directionId: 1,
     service: 'WEEK',
+    start: 24 * 3600 + 600,
   });
   assert.equal(tables.trips.has('ends'), false);
   assert.deepEqual([...tables.tripIds], ['a', 'ends', 'asked', 'broken']);
@@ -285,6 +288,60 @@ test('the archives of the days are read once, dated, and kept in /data', async (
   advance(1);
   await refreshTimetable();
   assert.deepEqual(asked(calls).slice(3), ['list']);
+});
+
+test('the date is the one of the archive in use, and each change is told', async (t) => {
+  const { advance, restart } = await open(t);
+  const dates = [];
+  setTimetableListener(() => dates.push(timetableDate()));
+  t.after(() => setTimetableListener(null));
+  let rows = [{ name: '20261220_20261225.zip', date: '20.12.2026, 08:00:00' }];
+  let down = false;
+  server([], {
+    list: () => listPage(rows),
+    archive: (url) => {
+      const name = rows.map((row) => row.name).find((candidate) => url.includes(candidate));
+      return down ? { status: 404, body: '' } : archiveAnswer(name, archive(name));
+    },
+  });
+  await read();
+  assert.equal(dates.at(-1), '2026-12-20');
+  // A newer archive that cannot be read yet: the one before it still serves.
+  rows = [...rows, { name: '20261223_20261224.zip', date: '23.12.2026, 07:48:20' }];
+  down = true;
+  advance(LIST_CHECK_MS);
+  await refreshTimetable();
+  assert.equal(timetableDate(), '2026-12-20');
+  down = false;
+  advance(FAILURE_WAITS_MS[0]);
+  await refreshTimetable();
+  assert.equal(dates.at(-1), '2026-12-23');
+  // A restart tells it from /data, before any read.
+  dates.length = 0;
+  await restart();
+  assert.deepEqual(dates, ['2026-12-23']);
+  // A listener that throws harms nothing.
+  setTimetableListener(() => {
+    throw new Error('status');
+  });
+  noteTimetableDate();
+});
+
+test('a trip keeps its scheduled start, at whichever stop it is watched', async () => {
+  const calls = [
+    { stop: 'POGL01', sequence: 1, time: 3600 },
+    { stop: 'RKAP71', sequence: 2, time: 4200 },
+    { stop: 'RKAP71', sequence: 8, time: 5000 },
+  ];
+  const trips = ['a', 'b'].map((id, i) => ({
+    id,
+    service: 'S',
+    calls: calls.map((call) => ({ ...call, time: call.time + i * 60 })),
+  }));
+  const zip = gtfsZip({ calendar: [['S', '20261220', '20261225']], trips });
+  const tables = await readArchive(zip, '20261220_20261225.zip', ['RKAP71']);
+  assert.equal(tables.trips.get('a').start, 3600);
+  assert.equal(tables.trips.get('b').start, 3660);
 });
 
 test('an archive published again is downloaded again, and the old ones are removed', async (t) => {

@@ -58,6 +58,17 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   time of the timetable plus the delay.
 - **A bus or tram that is not in the feed** (it has not started its trip yet,
   or it does not report its position) shows its timetable time, with a **~**.
+  The feed does not say which trips are canceled: a time with a **~** can be
+  the one of a **canceled** bus or tram, and it then counts down to 0 without
+  anything coming.
+- **A bus or tram held at its first stop** after its time stays on the board:
+  0 minutes at that stop and, further on, the wait as if it left right now. It
+  does not count down until it leaves, so no scene starts for nothing.
+- **More than an hour late**, a vehicle is taken off the board: in the feed, it
+  is then a vehicle left on a trip that it does not run.
+- **Two vehicles on the same trip** (it happens in the feed): each stop shows
+  the next one to come, the one furthest along the line that has not passed
+  that stop yet.
 - **Directions and stop descriptions**: Transitous, a free community service,
   asked about once a day per stop (a restart of the integration asks again).
 
@@ -129,12 +140,27 @@ comes in {{minutes}} minutes".
 | "set the address of your house"                          | _Settings → Houses_: place the house on the map, then save the configuration of the integration again.                     |
 | "Gladys did not share the location of your house"        | Reinstall the integration and accept the location access, or type stop codes.                                              |
 | Nothing in the Discover tab                              | Read the message of the configuration page: it says what is missing.                                                       |
-| "Stop … is not in the Poznań GTFS stop list"             | Check the code with **Find a stop**. A brand new stop comes with the next version of the integration.                      |
+| "Stop … is not in the Poznań GTFS stop list"             | Check the code with **Find a stop**; see "A stop pole that is not in the list" below.                                      |
 | "The Poznań GTFS timetable is being read"                | Wait a minute or two: the timetable of the day is being downloaded.                                                        |
 | "The Poznań GTFS timetable of the day could not be read" | Nothing to do: the integration tries again by itself within the hour. Check that Gladys can reach the internet.            |
 | "Poznań GTFS did not answer well lately: next try in …"  | Nothing to do: the integration tries again by itself at that time; the devices show 999.                                   |
 | A stop stays at 999                                      | No departure in the next 12 hours, or a line filter matching no line of the pole.                                          |
 | Every departure carries a ~                              | The buses and trams of this stop are not in the real-time feed (not started yet): the times are the ones of the timetable. |
+
+### A stop pole that is not in the list
+
+The list of stops comes with each version of the integration. It holds the
+poles of the timetables published on the day it was made, the coming ones
+included. A pole opened later, or a temporary one, is missing from it:
+
+- **Find a stop** does not show it, and it is not offered near your home;
+- if you type its code in **Stops**, it is still offered in the **Discover**
+  tab, as "Poznań – stop" and its code. Once added, it shows 999 and "No data
+  right now", and the message at the top of the configuration page says "Stop …
+  is not in the Poznań GTFS stop list".
+
+Remove it and use a pole nearby until the next version of the integration, or
+tell us its code on the Gladys forum.
 
 ## Privacy, data and licences
 
@@ -145,9 +171,10 @@ comes in {{minutes}} minutes".
   time), under the
   [terms of the open data of Poznań](https://www.ztm.poznan.pl/otwarte-dane/dla-deweloperow/).
   The data are **processed**: the times shown are computed by the integration
-  from the timetable and the delays. The status line of the integration gives
-  the publication date of the timetable in use. The data come "as is", without
-  any guarantee.
+  from the timetable and the delays. The status line of the integration always
+  gives the source and the date of the data: the publication date of the
+  timetable in use or, until a timetable is read, the one of the stop list. The
+  data come "as is", without any guarantee.
 - ZTM and MPK and their logos are or may be names and trademarks of their
   owners; this integration is unofficial, not affiliated with nor endorsed by
   them, and uses no logo.

@@ -9,7 +9,9 @@
 //   2. devices waiting: open the Discovery tab and press "Add";
 //   3. everything added: what is watched, and what an operator key would add.
 //
-// Each message fits in a couple of lines of the Configuration screen.
+// Each message fits in a couple of lines of the Configuration screen, and ends
+// with the attribution of the data (`credited`): the terms of the open data ask
+// for its source, its date and the fact that it is processed.
 // -----------------------------------------------------------------------------
 
 import { buildBlueprints, buildDiscoveredDevices } from './devices/index.js';
@@ -17,6 +19,7 @@ import { outageOf } from './devices/outage.js';
 import { getSuggestions } from './devices/suggestions.js';
 import { departuresSource, estimatedDailyRequests, hasApiKey, hasRealtime } from './config.js';
 import { NETWORK } from './network.js';
+import { stopListDate } from './api/stops.js';
 import { timetableDate } from './api/timetable.js';
 
 const KEY = NETWORK.realtime?.keyLabel;
@@ -29,16 +32,27 @@ export function inventory(stops) {
 
 /**
  * The attribution of the data, with the date the terms ask for: the one of
- * the timetable in use. Before any timetable was read, no date to give.
+ * the timetable in use or, before any timetable was read, the one of the stop
+ * list the proposed stops come from.
  */
 export function attribution() {
-  const date = timetableDate();
-  return date
-    ? {
-        en: NETWORK.attribution.en.replace('{date}', date),
-        fr: NETWORK.attribution.fr.replace('{date}', date.split('-').reverse().join('/')),
-      }
-    : NETWORK.attribution.undated;
+  const inUse = timetableDate();
+  const text = inUse ? NETWORK.attribution : NETWORK.attribution.stopList;
+  const date = inUse ?? stopListDate();
+  return {
+    en: text.en.replace('{date}', date),
+    fr: text.fr.replace('{date}', date.split('-').reverse().join('/')),
+  };
+}
+
+/**
+ * A status message with the attribution of the data behind it: every state of
+ * the status line carries it, since the stops, at least, are always there.
+ * @param {{ en: string, fr: string }} message
+ */
+export function credited(message) {
+  const { en, fr } = attribution();
+  return { en: `${message.en} ${en}`, fr: `${message.fr} ${fr}` };
 }
 
 const NOTHING_YET = {
@@ -68,6 +82,12 @@ const NOTHING_YET = {
  * @returns {{ connected: boolean, message: { en: string, fr: string } }}
  */
 export function describeStatus(gladys, config) {
+  const { connected, message } = situation(gladys, config);
+  return { connected, message: credited(message) };
+}
+
+/** What `describeStatus` says before the attribution of the data. */
+function situation(gladys, config) {
   const discovered = buildDiscoveredDevices(gladys, config);
   if (discovered.length === 0) {
     const reason = NOTHING_YET[getSuggestions().status] ?? NOTHING_YET.disabled;
@@ -102,10 +122,6 @@ export function describeStatus(gladys, config) {
     .filter((blueprint) => created.has(blueprint.deviceExternalId(gladys)))
     .map((blueprint) => blueprint.key);
   const outage = outageOf(createdKeys);
-  // The data shown carries its attribution, also while another device is in
-  // outage.
-  const { en, fr } = attribution();
-  const credit = { en: ` ${en}`, fr: ` ${fr}` };
   if (outage.keys.length > 0) {
     const why = outage.userMessage ?? {
       en: `${NETWORK.operator} is not answering right now.`,
@@ -115,8 +131,8 @@ export function describeStatus(gladys, config) {
     return {
       connected: !all,
       message: {
-        en: `${why.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.${all ? '' : credit.en}`,
-        fr: `${why.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.${all ? '' : credit.fr}`,
+        en: `${why.en} ${all ? 'Every device shows' : `${outage.keys.length} device(s) show`} “Unknown” or 999 until the next good read.`,
+        fr: `${why.fr} ${all ? 'Tous les appareils affichent' : `${outage.keys.length} appareil(s) affiche(nt)`} « Inconnu » ou 999 jusqu’à la prochaine bonne lecture.`,
       },
     };
   }
@@ -140,13 +156,11 @@ export function describeStatus(gladys, config) {
         fr: ` (environ ${requests} requêtes ${NETWORK.operator} par jour).`,
       }
     : { en: '.', fr: '.' };
-  // The terms of the data ask for its source, its date and the fact that it is
-  // processed: the status line says it once the devices publish.
   return {
     connected: true,
     message: {
-      en: `Connected. Watching ${what.en}${quota.en}${keyHint.en}${credit.en}`,
-      fr: `Connecté. Surveille ${what.fr}${quota.fr}${keyHint.fr}${credit.fr}`,
+      en: `Connected. Watching ${what.en}${quota.en}${keyHint.en}`,
+      fr: `Connecté. Surveille ${what.fr}${quota.fr}${keyHint.fr}`,
     },
   };
 }

@@ -78,10 +78,13 @@ export const NETWORK = {
   attribution: {
     en: 'Source: ZTM Poznań, timetable published on {date}, times computed by this integration.',
     fr: 'Source : ZTM Poznań, horaires publiés le {date}, heures calculées par cette intégration.',
-    /** The same before any timetable was read. */
-    undated: {
-      en: 'Source: ZTM Poznań, times computed by this integration.',
-      fr: 'Source : ZTM Poznań, heures calculées par cette intégration.',
+    /**
+     * The same before any timetable was read: the stops proposed come from the
+     * list shipped with the image (gtfs/stops.json), `{date}` is its own.
+     */
+    stopList: {
+      en: 'Source: ZTM Poznań, stop list published on {date}, processed by this integration.',
+      fr: 'Source : ZTM Poznań, liste des arrêts publiée le {date}, traitée par cette intégration.',
     },
   },
 

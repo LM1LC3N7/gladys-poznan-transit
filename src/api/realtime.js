@@ -364,57 +364,89 @@ export async function getTripUpdates(config, { mono = performance.now() } = {}) 
 // --- Departures --------------------------------------------------------------
 
 /**
- * The delays a trip of the feed may carry, in seconds: beyond them the update
- * is not about a vehicle on its way. A vehicle still on its previous run is
- * announced at the first stop with a "delay" that is only the time gone by
- * since (or before) the scheduled start: up to five hours seen (2026-12).
+ * The delays a trip of the feed may carry, in seconds. Later than that, the
+ * vehicle is not on its way: it was left on a trip it does not run (over two
+ * hours late on the road, five hours at the first stop, seen 2026-12). The
+ * bound is the same at the first stop as after it, so a vehicle that leaves
+ * late keeps its delay, whatever it is, when it moves off.
  */
 export const MAX_DELAY_SECONDS = 60 * 60;
 export const MIN_DELAY_SECONDS = -15 * 60;
 /**
- * The same at the first stop, where the "delay" is the time gone by since the
- * scheduled start and grows as long as the vehicle stays there: believed, it
- * would show a departure "now" for an hour.
+ * How much later than the feed says a vehicle may still be at the first stop:
+ * the feed is up to two minutes behind when a board is made (its header is half
+ * a minute old, it is read once a minute, the vehicle reports every 20 s).
  */
-export const MAX_START_DELAY_SECONDS = 10 * 60;
+export const MAX_REPORT_LAG_SECONDS = 2 * 60;
 /** How far ahead of now a trip of the feed is looked for. */
 const LIVE_AHEAD_SECONDS = 3 * 3600;
 
+/** An update about a vehicle that does not run the trip. */
+const isStray = ({ delay }) => Number.isInteger(delay) && delay > MAX_DELAY_SECONDS;
+
 /**
- * The delay a trip of the feed gives one of its visits (the feed names the
- * NEXT stop of the vehicle, seen 2026-12): the one of the last
- * update at or before that stop, as GTFS-Realtime propagates it.
+ * What the feed says of a trip, or null. Two vehicles may be announced on one
+ * trip (seen in many reads, 2026-12), in an order that changes from one
+ * read to the next: their updates are put together, and `delayAt` picks among
+ * them by their place on the line, never by their place in the feed.
+ * @param {ReturnType<typeof decodeTripUpdates>['trips']} vehicles
+ */
+function runOf(vehicles) {
+  if (vehicles.length === 0) return null;
+  const { CANCELED } = TRIP_SCHEDULE_RELATIONSHIP;
+  const running = vehicles.filter(({ relationship }) => relationship !== CANCELED);
+  return { canceled: running.length === 0, updates: running.flatMap(({ updates }) => updates) };
+}
+
+/**
+ * The delay the feed gives one of the visits of a trip (the feed names the
+ * NEXT stop of the vehicle, seen 2026-12): the one of the last update at or
+ * before that stop, as GTFS-Realtime propagates it. With two vehicles on the
+ * trip, that is the next one to come to the stop: the most advanced of those
+ * that have not served it; at the same place, the one less late.
+ *
+ * A vehicle still at the first stop leaves now at the earliest: its delay is
+ * at least the time gone by since the scheduled start, which the feed only
+ * gives as of its last report.
  *
  * @param {{ updates: { stopSequence?: number, delay?: number, relationship: number }[] }} trip
  * @param {number} sequence the stop_sequence of the visit
+ * @param {number} [sinceStart] seconds since the scheduled start of the trip
  * @returns {{ gone: true } | { skipped: true } | { delay: number } | null} `gone`
- *   when the vehicle is past the stop, null when the feed says nothing of it
+ *   when no vehicle of the trip will serve the stop, null when the feed says
+ *   nothing of it
  */
-export function delayAt(trip, sequence) {
+export function delayAt(trip, sequence, sinceStart = -Infinity) {
+  const placed = trip.updates.filter(({ stopSequence }) => Number.isInteger(stopSequence));
+  if (placed.length === 0) return null;
   let last = null;
-  let ahead = false;
-  for (const update of trip.updates) {
-    if (!Number.isInteger(update.stopSequence)) continue;
+  let served = false;
+  for (const update of placed) {
+    if (isStray(update)) continue;
     if (update.stopSequence > sequence) {
-      ahead = true;
-    } else if (!last || update.stopSequence >= last.stopSequence) {
+      served = true;
+      continue;
+    }
+    const ahead = last ? update.stopSequence - last.stopSequence : 1;
+    if (ahead > 0 || (ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))) {
       last = update;
     }
   }
-  if (!last) {
-    // Every update is about later stops: the vehicle has served this one.
-    return ahead ? { gone: true } : null;
-  }
+  // Every vehicle has served this stop, or the only one is over an hour late:
+  // the time of the timetable would be a departure that is not coming. A
+  // vehicle left on the run of the day before says nothing of the one of today.
+  if (!last) return served || sinceStart > MAX_DELAY_SECONDS ? { gone: true } : null;
   if (last.relationship === STOP_SCHEDULE_RELATIONSHIP.SKIPPED && last.stopSequence === sequence) {
     return { skipped: true };
   }
   if (last.relationship === STOP_SCHEDULE_RELATIONSHIP.NO_DATA) return null;
-  if (!Number.isInteger(last.delay)) return null;
-  if (last.delay > MAX_DELAY_SECONDS || last.delay < MIN_DELAY_SECONDS) return null;
-  if (last.stopSequence === 0 && last.delay > MAX_START_DELAY_SECONDS) return null;
+  if (!Number.isInteger(last.delay) || last.delay < MIN_DELAY_SECONDS) return null;
+  if (last.stopSequence > 0) return { delay: last.delay };
   // Nobody leaves the first stop ahead of time: early there is a vehicle that
   // waits for its departure.
-  return { delay: last.stopSequence === 0 ? Math.max(0, last.delay) : last.delay };
+  return {
+    delay: Math.max(0, last.delay, Math.min(sinceStart, last.delay + MAX_REPORT_LAG_SECONDS)),
+  };
 }
 
 /**
@@ -431,7 +463,9 @@ export function delayAt(trip, sequence) {
  *   delaySeconds: number | undefined, realtime: boolean }[]}
  */
 export function boardFromFeed(feed, timetable, stop, nowSeconds) {
-  const live = new Map(feed.trips.map((trip) => [trip.tripId, trip]));
+  /** Every vehicle of a trip, by trip_id. */
+  const live = new Map();
+  for (const trip of feed.trips) live.set(trip.tripId, [...(live.get(trip.tripId) ?? []), trip]);
   const runs = [];
   /** The service day that speaks for a departure written on two of them. */
   const speaks = new Map();
@@ -445,27 +479,29 @@ export function boardFromFeed(feed, timetable, stop, nowSeconds) {
       if (stop.routes.length > 0 && !stop.routes.includes(normalizeRoute(trip.route))) continue;
       // The same trip_id runs day after day: without a start_date, the feed
       // speaks of the run of the coming hours.
-      const candidate = live.get(visit.trip);
       const run =
-        candidate &&
-        (candidate.startDate ? candidate.startDate === date : true) &&
         scheduled < nowSeconds + LIVE_AHEAD_SECONDS
-          ? candidate
+          ? runOf(
+              (live.get(visit.trip) ?? []).filter(
+                ({ startDate }) => !startDate || startDate === date,
+              ),
+            )
           : null;
       const headsign = tidyHeadsign(visit.headsign || trip.headsign, trip.route);
       const key = JSON.stringify([scheduled, trip.route, headsign]);
       if (!speaks.has(key) || (run && !speaks.get(key).run)) speaks.set(key, { date, run });
-      runs.push({ key, date, scheduled, visit, trip, headsign, run });
+      const sinceStart = nowSeconds - (start + trip.start);
+      runs.push({ key, date, scheduled, visit, trip, headsign, run, sinceStart });
     }
   }
   const departures = [];
-  for (const { key, date, scheduled, visit, trip, headsign, run } of runs) {
+  for (const { key, date, scheduled, visit, trip, headsign, run, sinceStart } of runs) {
     // Around a holiday the night buses are written twice (seen 2026-12-24): at
     // 27:00 of a day and at 3:00 of the next. One departure: the one the feed
     // follows, the one of the first day otherwise.
     if (speaks.get(key).date !== date) continue;
-    if (run?.relationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;
-    const word = run ? delayAt(run, visit.sequence) : null;
+    if (run?.canceled) continue;
+    const word = run ? delayAt(run, visit.sequence, sinceStart) : null;
     if (word?.gone || word?.skipped) continue;
     const time = scheduled + (word?.delay ?? 0);
     if (time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;

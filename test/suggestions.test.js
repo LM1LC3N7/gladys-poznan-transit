@@ -17,6 +17,7 @@ import {
 } from '../src/devices/suggestions.js';
 import { buildDiscoveredDevices } from '../src/devices/index.js';
 import { clearTransitousCache } from '../src/api/transitous.js';
+import { stopListDate } from '../src/api/stops.js';
 import { describeStatus, inventory } from '../src/status.js';
 
 function routes() {
@@ -109,7 +110,14 @@ test('status: nothing found asks to locate the house', async () => {
   const status = describeStatus(gladys, nothing);
   assert.equal(status.connected, false);
   assert.match(status.message.fr, /Paramètres → Maisons/);
+  assert.ok(status.message.fr.endsWith(CREDIT.fr), status.message.fr);
 });
+
+/** No timetable read here: the stops come from the list of the image, dated. */
+const CREDIT = {
+  en: `Source: ZTM Poznań, stop list published on ${stopListDate()}, processed by this integration.`,
+  fr: `Source : ZTM Poznań, liste des arrêts publiée le ${stopListDate().split('-').reverse().join('/')}, traitée par cette intégration.`,
+};
 
 test('status: devices waiting point to the Discovery tab, no key to ask for', async () => {
   stubFetch(routes());
@@ -122,7 +130,7 @@ test('status: devices waiting point to the Discovery tab, no key to ask for', as
   assert.equal(
     status.message.fr,
     'Prêt : 2 arrêts à ajouter. Ouvrez l’onglet « Découverte » de cette ' +
-      'intégration et cliquez sur « Ajouter ».',
+      `intégration et cliquez sur « Ajouter ». ${CREDIT.fr}`,
   );
 });
 
@@ -134,14 +142,8 @@ test('status: once everything is added, what is watched (no quota to count)', as
   gladys.devices = buildDiscoveredDevices(gladys, config);
 
   const status = describeStatus(gladys, config);
-  assert.equal(
-    status.message.en,
-    'Connected. Watching 1 stop. Source: ZTM Poznań, times computed by this integration.',
-  );
-  assert.equal(
-    status.message.fr,
-    'Connecté. Surveille 1 arrêt. Source : ZTM Poznań, heures calculées par cette intégration.',
-  );
+  assert.equal(status.message.en, `Connected. Watching 1 stop. ${CREDIT.en}`);
+  assert.equal(status.message.fr, `Connecté. Surveille 1 arrêt. ${CREDIT.fr}`);
 });
 
 test('status: the open feed never waits for a key', () => {
