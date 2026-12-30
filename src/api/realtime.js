@@ -365,7 +365,7 @@ export async function getTripUpdates(config, { mono = performance.now() } = {}) 
 
 /**
  * The delays a trip of the feed may carry, in seconds. Later than that, the
- * vehicle is not on its way: it was left on a trip it does not run (over two
+ * vehicle is almost always one left on a trip it does not run (over two
  * hours late on the road, five hours at the first stop, seen 2026-12). The
  * bound is the same at the first stop as after it, so a vehicle that leaves
  * late keeps its delay, whatever it is, when it moves off.
@@ -395,7 +395,12 @@ function runOf(vehicles) {
   if (vehicles.length === 0) return null;
   const { CANCELED } = TRIP_SCHEDULE_RELATIONSHIP;
   const running = vehicles.filter(({ relationship }) => relationship !== CANCELED);
-  return { canceled: running.length === 0, updates: running.flatMap(({ updates }) => updates) };
+  return {
+    canceled: running.length === 0,
+    updates: running.flatMap(({ updates }, vehicle) =>
+      updates.map((update) => ({ ...update, vehicle })),
+    ),
+  };
 }
 
 /**
@@ -403,23 +408,28 @@ function runOf(vehicles) {
  * NEXT stop of the vehicle, seen 2026-12): the one of the last update at or
  * before that stop, as GTFS-Realtime propagates it. With two vehicles on the
  * trip, that is the next one to come to the stop: the most advanced of those
- * that have not served it; at the same place, the one less late.
+ * that have not served it; at the same place, the one less late. When the time
+ * that one gives is over, it has stopped reporting, or is about to be seen past
+ * the stop: the next vehicle speaks.
  *
  * A vehicle still at the first stop leaves now at the earliest: its delay is
  * at least the time gone by since the scheduled start, which the feed only
  * gives as of its last report.
  *
- * @param {{ updates: { stopSequence?: number, delay?: number, relationship: number }[] }} trip
+ * @param {{ updates: { stopSequence?: number, delay?: number, relationship: number,
+ *   vehicle?: number }[] }} trip `vehicle` tells the updates of two vehicles apart
  * @param {number} sequence the stop_sequence of the visit
  * @param {number} [sinceStart] seconds since the scheduled start of the trip
+ * @param {number} [overUnder] the delay under which the departure is over
  * @returns {{ gone: true } | { skipped: true } | { delay: number } | null} `gone`
  *   when no vehicle of the trip will serve the stop, null when the feed says
  *   nothing of it
  */
-export function delayAt(trip, sequence, sinceStart = -Infinity) {
+export function delayAt(trip, sequence, sinceStart = -Infinity, overUnder = -Infinity) {
   const placed = trip.updates.filter(({ stopSequence }) => Number.isInteger(stopSequence));
   if (placed.length === 0) return null;
-  let last = null;
+  /** The update that speaks for each vehicle still to come. */
+  const coming = new Map();
   let served = false;
   for (const update of placed) {
     if (isStray(update)) continue;
@@ -427,15 +437,28 @@ export function delayAt(trip, sequence, sinceStart = -Infinity) {
       served = true;
       continue;
     }
-    const ahead = last ? update.stopSequence - last.stopSequence : 1;
-    if (ahead > 0 || (ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))) {
-      last = update;
-    }
+    const last = coming.get(update.vehicle);
+    if (!last || comesFirst(update, last) < 0) coming.set(update.vehicle, update);
   }
   // Every vehicle has served this stop, or the only one is over an hour late:
   // the time of the timetable would be a departure that is not coming. A
   // vehicle left on the run of the day before says nothing of the one of today.
-  if (!last) return served || sinceStart > MAX_DELAY_SECONDS ? { gone: true } : null;
+  if (coming.size === 0) return served || sinceStart > MAX_DELAY_SECONDS ? { gone: true } : null;
+  const words = [...coming.values()]
+    .sort(comesFirst)
+    .map((update) => wordOf(update, sequence, sinceStart));
+  const isOver = (word) => !word?.skipped && (word?.delay ?? 0) < overUnder;
+  return words.find((word) => !isOver(word)) ?? words[0];
+}
+
+/** Two updates ahead of a stop: the most advanced first, then the less late. */
+function comesFirst(a, b) {
+  if (a.stopSequence !== b.stopSequence) return b.stopSequence - a.stopSequence;
+  return (a.delay ?? Number.MAX_VALUE) - (b.delay ?? Number.MAX_VALUE);
+}
+
+/** What one update says of a stop at or after its own (see `delayAt`). */
+function wordOf(last, sequence, sinceStart) {
   if (last.relationship === STOP_SCHEDULE_RELATIONSHIP.SKIPPED && last.stopSequence === sequence) {
     return { skipped: true };
   }
@@ -458,7 +481,7 @@ export function delayAt(trip, sequence, sinceStart = -Infinity) {
  * @param {Awaited<ReturnType<typeof timetableFor>>} timetable
  * @param {{ id: string, routes: string[] }} stop
  * @param {number} nowSeconds POSIX time
- * @returns {{ route: string, headsign: string, tripId: string,
+ * @returns {{ route: string, headsign: string, tripId: string, runId: string,
  *   directionId: number | undefined, time: number, minutes: number,
  *   delaySeconds: number | undefined, realtime: boolean }[]}
  */
@@ -495,13 +518,19 @@ export function boardFromFeed(feed, timetable, stop, nowSeconds) {
     }
   }
   const departures = [];
+  /** How many runs of a day share a key: two vehicles at the same time. */
+  const alike = new Map();
   for (const { key, date, scheduled, visit, trip, headsign, run, sinceStart } of runs) {
     // Around a holiday the night buses are written twice (seen 2026-12-24): at
     // 27:00 of a day and at 3:00 of the next. One departure: the one the feed
-    // follows, the one of the first day otherwise.
+    // follows, the one of the first day otherwise. Its `runId` is the same
+    // whichever speaks, so the scenes know the run when the feed changes copy.
+    const rank = alike.get(`${date} ${key}`) ?? 0;
+    alike.set(`${date} ${key}`, rank + 1);
     if (speaks.get(key).date !== date) continue;
     if (run?.canceled) continue;
-    const word = run ? delayAt(run, visit.sequence, sinceStart) : null;
+    const overUnder = nowSeconds - DEPARTED_GRACE_SECONDS - scheduled;
+    const word = run ? delayAt(run, visit.sequence, sinceStart, overUnder) : null;
     if (word?.gone || word?.skipped) continue;
     const time = scheduled + (word?.delay ?? 0);
     if (time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;
@@ -510,6 +539,7 @@ export function boardFromFeed(feed, timetable, stop, nowSeconds) {
       headsign,
       // The run of a day: the same trip_id tomorrow is another departure.
       tripId: `${date}_${visit.trip}`,
+      runId: `${key} ${rank}`,
       directionId: trip.directionId,
       time,
       minutes: Math.max(0, Math.floor((time - nowSeconds) / 60)),

@@ -242,6 +242,7 @@ export async function scheduledDepartures(stop, { now = Date.now() } = {}) {
       route: departure.route,
       headsign: departure.headsign,
       tripId: departure.tripId,
+      runId: departure.tripId,
       time: departure.time,
       minutes: Math.max(0, Math.floor((departure.time - nowSeconds) / 60)),
       delaySeconds: departure.delaySeconds,

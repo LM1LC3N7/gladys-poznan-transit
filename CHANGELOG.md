@@ -25,7 +25,10 @@ the notes of the version's GitHub Release.
 - Attribution of the data ("Source: ZTM Poznań", with the publication date of
   the timetable in use, or of the stop list before any timetable is read) in
   every state of the status line, and in the docs.
-- Dashboard widget, scene trigger and scene action.
+- Dashboard widget, scene trigger and scene action. The trigger counts the
+  vehicles tracked live; an option of the trigger adds the scheduled departures
+  ("~"), which may be canceled ones. Both tell the scene whether the time is
+  tracked or scheduled. A run starts a scene once per number of minutes.
 - A pause per source after a 429, a 5xx, a feed taken off the server or no
   answer (1 minute doubling up to 6 hours, `Retry-After` kept), saved in
   `/data`; bounded response bodies; a feed older than 10 minutes, empty or

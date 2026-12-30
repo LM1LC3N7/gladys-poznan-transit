@@ -51,13 +51,29 @@
   road: no jump when it leaves, no scene while it stays. Seen on 2026-12-30 (71
   reads, 338 departures): under 5 minutes late at the first stop, or over
   4 h 30 (a vehicle left on a past trip); one lone report of 42 minutes. An hour
-  leaves out only the strays. Over an hour, the trip is taken off, never shown at its timetable time.
+  leaves out the strays, and a real delay that long with them (none seen). Over an hour, the trip is taken off, never shown at its timetable time.
 - **Two vehicles on a trip** (`delayAt`): the most advanced of those that have
   not passed the stop, then the less late at the same place; never the order of
   the feed, which changes from one read to the next. Taking the least advanced
   one everywhere would be wrong when it has stopped reporting (seen on
   2026-12-30: 210 s frozen at sequence 17 while the other went from 248 to 349 s
-  at 21).
+  at 21). When the time that one gives is over by 30 s, the next vehicle speaks
+  (it may be the one frozen; simulated, not seen). `TripUpdate.timestamp` could
+  tell which one is frozen: not read, never checked on such a trip.
+- **Scenes wait for a vehicle tracked live** by default: a canceled trip counts
+  down to 0 in "~". The `tracking` field ("live" or "all") is a select, not a
+  checkbox: Gladys refuses a boolean in a trigger. It only compares for equality:
+  a tracked crossing is sent twice, once per value, and the field is required (an
+  empty one would match both). Same names and words as gladys-gdansk-transit.
+- **One event per run, mark and `tracking` value**, never armed again. The run is
+  `runId` (scheduled instant, route, headsign, rank among the ones alike), not
+  the trip_id: a night bus written on two service days keeps it when the feed
+  changes copy, and so does a run when a new archive numbers the trips anew.
+  Known while the container runs, until the configuration changes. Marked as sent
+  once Gladys accepted it; refused, it goes at the next read.
+- **A run already under a mark when it becomes tracked** fires it then, late,
+  if it was seen above the mark before (even in "~"). Once tracked, its
+  scheduled time counts no more.
 - **A trip that is not in the feed is "scheduled"** ("~"), not real time and
   not canceled: it has not started, or its vehicle does not report. The feed
   marks no trip as canceled, so a canceled one shows "~" too: said in the docs.

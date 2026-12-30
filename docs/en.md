@@ -60,15 +60,17 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   or it does not report its position) shows its timetable time, with a **~**.
   The feed does not say which trips are canceled: a time with a **~** can be
   the one of a **canceled** bus or tram, and it then counts down to 0 without
-  anything coming.
+  anything coming. See **Scenes** below.
 - **A bus or tram held at its first stop** after its time stays on the board:
   0 minutes at that stop and, further on, the wait as if it left right now. It
-  does not count down until it leaves, so no scene starts for nothing.
+  does not count down until it leaves.
 - **More than an hour late**, a vehicle is taken off the board: in the feed, it
-  is then a vehicle left on a trip that it does not run.
+  is then almost always a vehicle left on a trip that it does not run. A real
+  delay of more than an hour is therefore no longer shown either.
 - **Two vehicles on the same trip** (it happens in the feed): each stop shows
   the next one to come, the one furthest along the line that has not passed
-  that stop yet.
+  that stop yet. If its time is past (it no longer reports its position, for
+  example), it is the next vehicle.
 - **Directions and stop descriptions**: Transitous, a free community service,
   asked about once a day per stop (a restart of the integration asks again).
 
@@ -125,13 +127,31 @@ Lines are named by their number, as signed: `5`, `14`, `201`, `215`.
 - **Next departure route**…: the line ("14", "201").
 - **Next departures**: a summary, e.g. `14 3 min · 12 ~11 min`.
 
+On the device, only the summary carries the **~**: the minutes alone do not say
+whether the time is tracked or only scheduled.
+
 ## Scenes
 
 **Trigger – Departure approaching**: a departure gets under 1, 2, 3, 5, 10 or
 15 minutes. Example: "when the 14 is 5 minutes away, turn the hall light on".
 
+- **Departures that count**: "Tracked live only", the initial setting, starts
+  the scene for a tracked vehicle only. "Also scheduled, not tracked" counts the
+  times marked **~** too: the scene may then start for a late or canceled bus or
+  tram, without anything coming. A run already seen live only counts by its
+  tracked time.
+- A run starts the scene once for a given number of minutes, even when its delay
+  changes, or when it is first scheduled, then tracked (a restart of the
+  integration or a change of its configuration forgets it).
+- A run tracked only when it is already near starts the scene at that moment,
+  so later than the number of minutes you chose.
+- The scene gets the stop, the line, the minutes, **Tracked live** (yes/no) and
+  **Tracked or scheduled** (in words).
+
 **Action – Read the next departures**: e.g. a message every morning "Your 14
-comes in {{minutes}} minutes".
+comes in {{minutes}} minutes ({{timing}})". It gives the first departure even
+when it is only scheduled: **Tracked live** and **Tracked or scheduled** say so,
+**Following one tracked live** says it for the one after.
 
 ## Troubleshooting
 
@@ -146,6 +166,7 @@ comes in {{minutes}} minutes".
 | "Poznań GTFS did not answer well lately: next try in …"  | Nothing to do: the integration tries again by itself at that time; the devices show 999.                                   |
 | A stop stays at 999                                      | No departure in the next 12 hours, or a line filter matching no line of the pole.                                          |
 | Every departure carries a ~                              | The buses and trams of this stop are not in the real-time feed (not started yet): the times are the ones of the timetable. |
+| The "Departure approaching" scene does not start         | The vehicle was not tracked live (**~**): see **Departures that count**.                                                   |
 
 ### A stop pole that is not in the list
 

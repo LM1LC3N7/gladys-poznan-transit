@@ -64,16 +64,18 @@ minutes ».
   course, ou il ne transmet pas sa position) s’affiche à l’heure des horaires,
   avec un **~**. Le flux ne dit pas quelles courses sont supprimées : une heure
   avec un **~** peut être celle d’un bus ou d’un tramway **supprimé**, et elle
-  descend alors jusqu’à 0 sans que rien n’arrive.
+  descend alors jusqu’à 0 sans que rien n’arrive. Voyez **Scènes** plus bas.
 - **Un bus ou un tramway retenu à son premier arrêt** après son heure reste
   affiché : 0 minute à cet arrêt et, plus loin, l’attente comme s’il partait
-  maintenant. Elle ne descend pas tant qu’il n’est pas parti : aucune scène ne
-  se lance pour rien.
+  maintenant. Elle ne descend pas tant qu’il n’est pas parti.
 - **Au-delà d’une heure de retard**, un véhicule est retiré de l’affichage :
-  dans le flux, c’est alors un véhicule resté sur une course qu’il ne fait pas.
+  dans le flux, c’est alors presque toujours un véhicule resté sur une course
+  qu’il ne fait pas. Un vrai retard de plus d’une heure n’est donc plus affiché
+  non plus.
 - **Deux véhicules sur la même course** (cela arrive dans le flux) : chaque
   arrêt affiche le prochain à venir, le plus avancé sur la ligne parmi ceux qui
-  ne sont pas encore passés à cet arrêt.
+  ne sont pas encore passés à cet arrêt. Si son heure est dépassée (il ne
+  transmet plus sa position, par exemple), c’est le véhicule suivant.
 - **Directions et descriptions des arrêts** : Transitous, un service
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration interroge de nouveau).
@@ -132,13 +134,32 @@ Les lignes sont nommées par leur numéro, comme sur les panneaux : `5`, `14`,
 - **Ligne du prochain passage**… : la ligne (« 14 », « 201 »).
 - **Prochains passages** : un résumé, ex. `14 3 min · 12 ~11 min`.
 
+Sur l’appareil, seul le résumé porte le **~** : les minutes seules ne disent pas
+si l’heure est suivie ou seulement prévue.
+
 ## Scènes
 
 **Déclencheur – Passage imminent** : un passage descend sous 1, 2, 3, 5, 10 ou
 15 minutes. Exemple : « quand le 14 est à 5 minutes, allumer l’entrée ».
 
+- **Passages pris en compte** : « Suivis en direct seulement », le réglage de
+  départ, ne lance la scène que pour un véhicule suivi. « Aussi les passages
+  prévus, non suivis » compte aussi les heures marquées **~** : la scène peut
+  alors partir pour un bus ou un tramway en retard ou supprimé, sans que rien
+  n’arrive. Une course déjà vue en direct ne compte plus que par son heure
+  suivie.
+- Une course ne lance qu’une fois la scène pour un même nombre de minutes, même
+  si son retard change, ou si elle est d’abord prévue puis suivie (un redémarrage
+  de l’intégration ou un changement de sa configuration l’oublie).
+- Une course suivie seulement quand elle est déjà proche lance la scène à ce
+  moment-là, donc plus tard que le nombre de minutes choisi.
+- La scène reçoit l’arrêt, la ligne, les minutes, **Suivi en direct** (oui/non)
+  et **Suivi ou prévu** (en toutes lettres).
+
 **Action – Lire les prochains passages** : ex. un message chaque matin « Votre
-14 passe dans {{minutes}} minutes ».
+14 passe dans {{minutes}} minutes ({{timing}}) ». Elle donne aussi le premier
+passage quand il est seulement prévu : **Suivi en direct** et **Suivi ou prévu**
+le disent, **Suivant suivi en direct** le dit pour le suivant.
 
 ## Dépannage
 
@@ -153,6 +174,7 @@ Les lignes sont nommées par leur numéro, comme sur les panneaux : `5`, `14`,
 | « Poznań GTFS a mal répondu ces derniers temps »             | Rien à faire : l’intégration réessaie seule, à l’heure indiquée ; les appareils affichent 999.                                  |
 | Un arrêt reste à 999                                         | Aucun passage dans les 12 prochaines heures, ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                 |
 | Tous les passages portent un ~                               | Les bus et tramways de cet arrêt ne sont pas dans le flux temps réel (pas encore partis) : les heures sont celles des horaires. |
+| La scène « Passage imminent » ne part pas                    | Le véhicule n’était pas suivi en direct (**~**) : voyez **Passages pris en compte**.                                            |
 
 ### Un poteau absent de la liste
 

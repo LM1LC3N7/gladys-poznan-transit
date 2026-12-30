@@ -8,15 +8,17 @@
 // only does equality and membership: every threshold is decided here, and
 // travels as a plain value the scene can compare for equality.
 //
-// Events are computed from two consecutive reads of the same device, in the
+// Events are computed from the consecutive reads of the same device, in the
 // poll path (see `pollDevice` in src/devices/index.js):
 //   - nothing fires on the first read after a start: there is no transition
 //     without a previous value, and a container restart must not announce
 //     a tram that was already there;
 //   - a value the feed did not send is not a transition either.
 //
-// A failed publication only costs the event: the poll has already published
-// its states.
+// The feed marks no trip as canceled: a canceled run counts down to 0 at its
+// timetable time ("~") and nothing comes. So a scene waits, by default, for a
+// vehicle tracked live; the timetable only counts for the scenes that ask for
+// it (`tracking` field).
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
@@ -36,48 +38,108 @@ export const SCENE_TRIGGERS = {
  */
 export const DEPARTURE_THRESHOLDS = [1, 2, 3, 5, 10, 15];
 
-/** @type {Map<string, unknown>} previous reading, per blueprint key. */
-const previousReadings = new Map();
+/**
+ * Which departures a scene counts: the options of the `tracking` select of the
+ * manifest. A trigger field cannot be a checkbox (the core refuses it), and the
+ * core only compares for equality: a crossing is sent once per value it
+ * answers to, and the field is required so that no scene matches both.
+ */
+export const TRACKING = { LIVE: 'live', ALL: 'all' };
+
+/** How a time is known, for the messages a scene writes. */
+export const TIMING_LABELS = {
+  live: { en: 'tracked live', fr: 'suivi en direct' },
+  scheduled: { en: 'scheduled, not tracked', fr: 'prévu, non suivi' },
+};
 
 /**
- * Forget the previous reading of one device: the next one starts afresh
- * (a device in outage, src/devices/outage.js).
+ * Whether a departure is tracked, for the scene variables: a yes/no a
+ * condition compares, and the words a message shows.
+ * @param {{ realtime: boolean } | undefined} departure
+ * @param {string} language
+ */
+export function timingOf(departure, language) {
+  if (!departure) return { realtime: null, timing: '' };
+  const label = departure.realtime ? TIMING_LABELS.live : TIMING_LABELS.scheduled;
+  return { realtime: departure.realtime, timing: label[language] };
+}
+
+/**
+ * @typedef {{ above: Set<number>, tracked: boolean, fired: Set<string>, seenAt: number }} FollowedRun
+ *   `above`: the marks the run was seen above; `tracked`: a vehicle was seen on
+ *   it; `fired`: the events already sent; `seenAt` on the monotonic clock
+ */
+/** @type {Map<string, Map<string, FollowedRun>>} per blueprint key, then run. */
+const followedRuns = new Map();
+
+/** A run not listed for this long is over: longer than the longest delay shown. */
+export const FORGET_RUN_MS = 3 * 60 * 60_000;
+
+/**
+ * Forget where the runs of one device stood: the next reading starts afresh (a
+ * device in outage, src/devices/outage.js). What was already sent is
+ * remembered: the same bus is not announced twice.
  * @param {string} key the blueprint key
  */
 export function forgetSceneReading(key) {
-  previousReadings.delete(key);
+  for (const run of followedRuns.get(key)?.values() ?? []) run.above.clear();
 }
 
-/** Forget every previous reading (configuration change, tests). */
+/** Forget every run (configuration change, tests). */
 export function clearSceneMemory() {
-  previousReadings.clear();
+  followedRuns.clear();
 }
 
 /**
- * The thresholds each bus of a stop crossed between two reads.
+ * The marks the departures of a stop just crossed.
  *
- * The timetable identifies the trip: a bus is followed by its trip_id, so the next bus of the same route taking
- * the place of the one that just left is never mistaken for a crossing. Every
- * mark crossed fires, not only the closest one: a stop read every five minutes
- * can go from 11 to 4 in one step, and a scene waiting for "10" is as entitled
- * to run as one waiting for "5". A trip absent from the previous read is not
- * followed yet — it appeared, it did not approach.
+ * A bus is followed by its run (`runId`: the route, the headsign and the
+ * scheduled instant, src/api/realtime.js), so the next bus of the same route
+ * taking the place of the one that just left is never mistaken for a crossing,
+ * and a night bus written on two service days is one run. Every mark crossed
+ * fires, not only the closest one: a stop read every five minutes can go from
+ * 11 to 4 in one step, and a scene waiting for "10" is as entitled to run as
+ * one waiting for "5". A run never seen above a mark does not fire it — it
+ * appeared, it did not approach.
  *
- * @param {{ tripId?: string, route: string, minutes: number }[]} previous
- * @param {{ tripId?: string, route: string, minutes: number }[]} current
- * @returns {{ departure: object, threshold: number }[]}
+ * A mark fires once per run: an estimate that goes 5, 6, 5 is one bus. A run
+ * already under a mark when its vehicle is first tracked fires it then: late,
+ * but the scene was told nothing before. Once a run was tracked, its timetable
+ * time says nothing any more: a bus 40 minutes away whose tracking stops must
+ * not read as 5 minutes away.
+ *
+ * @param {Map<string, FollowedRun>} runs what is known of the runs, updated
+ * @param {{ runId?: string, route: string, minutes: number, realtime: boolean }[]} departures
+ * @param {number} [now] monotonic clock
+ * @returns {{ departure: object, threshold: number, tracking: string, undo: () => void }[]}
+ *   `undo`: the event could not be sent, the next read tries again
  */
-export function departureCrossings(previous, current) {
-  const before = new Map(
-    previous.filter((departure) => departure.tripId).map((d) => [d.tripId, d.minutes]),
-  );
+export function departureCrossings(runs, departures, now = performance.now()) {
+  for (const [id, run] of runs) if (now - run.seenAt > FORGET_RUN_MS) runs.delete(id);
   const crossings = [];
-  for (const departure of current) {
-    const was = departure.tripId ? before.get(departure.tripId) : undefined;
-    if (was === undefined) continue;
+  for (const departure of departures) {
+    if (!departure.runId) continue;
+    const run = runs.get(departure.runId) ?? {
+      above: new Set(),
+      tracked: false,
+      fired: new Set(),
+    };
+    runs.set(departure.runId, run);
+    run.seenAt = now;
+    run.tracked ||= departure.realtime;
+    if (run.tracked && !departure.realtime) continue;
+    const answersTo = departure.realtime ? [TRACKING.LIVE, TRACKING.ALL] : [TRACKING.ALL];
     for (const threshold of DEPARTURE_THRESHOLDS) {
-      if (was > threshold && departure.minutes <= threshold) {
-        crossings.push({ departure, threshold });
+      if (departure.minutes > threshold) {
+        run.above.add(threshold);
+        continue;
+      }
+      if (!run.above.has(threshold)) continue;
+      for (const tracking of answersTo) {
+        const mark = `${tracking}:${threshold}`;
+        if (run.fired.has(mark)) continue;
+        run.fired.add(mark);
+        crossings.push({ departure, threshold, tracking, undo: () => run.fired.delete(mark) });
       }
     }
   }
@@ -85,8 +147,8 @@ export function departureCrossings(previous, current) {
 }
 
 /**
- * The scene events a read produced, as `{ key, data }` ready for
- * `publishSceneEvent`.
+ * The scene events a read produced, as `{ key, data, undo }`: `key` and `data`
+ * ready for `publishSceneEvent`.
  *
  * The `stop` field is a `source: "devices"` select: the core compares the
  * external_id sent here with the device the author picked.
@@ -94,22 +156,29 @@ export function departureCrossings(previous, current) {
  * @param {object} blueprint the blueprint that was read
  * @param {string} deviceExternalId
  * @param {string} name the name of the device, for the scene variables
- * @param {unknown} previous the reading before this one
- * @param {unknown} current the reading that was just made
- * @returns {{ key: string, data: Record<string, string | number | boolean | null> }[]}
+ * @param {unknown} reading the reading that was just made
+ * @param {string} language of the words given to the scene
+ * @returns {{ key: string, data: Record<string, string | number | boolean | null>,
+ *   undo: () => void }[]}
  */
-export function sceneEventsBetween(blueprint, deviceExternalId, name, previous, current) {
+function sceneEventsOf(blueprint, deviceExternalId, name, reading, language) {
   if (blueprint.type !== STOP_TYPE) return [];
-  return departureCrossings(previous, current).map(({ departure, threshold }) => ({
-    key: SCENE_TRIGGERS.DEPARTURE_APPROACHING,
-    data: {
-      stop: deviceExternalId,
-      stop_name: name,
-      route: departure.route,
-      threshold: String(threshold),
-      minutes: departure.minutes,
-    },
-  }));
+  if (!followedRuns.has(blueprint.key)) followedRuns.set(blueprint.key, new Map());
+  return departureCrossings(followedRuns.get(blueprint.key), reading).map(
+    ({ departure, threshold, tracking, undo }) => ({
+      key: SCENE_TRIGGERS.DEPARTURE_APPROACHING,
+      data: {
+        stop: deviceExternalId,
+        stop_name: name,
+        route: departure.route,
+        threshold: String(threshold),
+        tracking,
+        minutes: departure.minutes,
+        ...timingOf(departure, language),
+      },
+      undo,
+    }),
+  );
 }
 
 /**
@@ -119,29 +188,25 @@ export function sceneEventsBetween(blueprint, deviceExternalId, name, previous, 
  * @param {object} blueprint
  * @param {string} name the name of the device, for the scene variables
  * @param {unknown} reading what `blueprint.onPoll` returned
+ * @param {string} language of the words given to the scene
  */
-export async function publishSceneEvents(gladys, blueprint, name, reading) {
+export async function publishSceneEvents(gladys, blueprint, name, reading, language) {
   if (reading === undefined || reading === null) {
     return;
   }
-  const previous = previousReadings.get(blueprint.key);
-  previousReadings.set(blueprint.key, reading);
-  if (previous === undefined) {
-    return;
-  }
-
-  const events = sceneEventsBetween(
+  const events = sceneEventsOf(
     blueprint,
     blueprint.deviceExternalId(gladys),
     name,
-    previous,
     reading,
+    language,
   );
-  for (const { key, data } of events) {
+  for (const { key, data, undo } of events) {
     try {
       await gladys.publishSceneEvent(key, data);
       logger.info(`Scene event ${key} fired for ${name}`);
     } catch (err) {
+      undo();
       logger.warn(`Scene event ${key} for ${name} could not be published: ${err.message}`);
     }
   }

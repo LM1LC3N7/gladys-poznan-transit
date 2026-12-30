@@ -14,7 +14,7 @@ import {
   gladysPollFrequency,
   MIN_POLL_FREQUENCY,
 } from '../src/config.js';
-import { DEPARTURE_THRESHOLDS, SCENE_TRIGGERS } from '../src/scenes/triggers.js';
+import { DEPARTURE_THRESHOLDS, SCENE_TRIGGERS, TRACKING } from '../src/scenes/triggers.js';
 import { NETWORK } from '../src/network.js';
 import { SCENE_ACTIONS } from '../src/scenes/actions.js';
 import { WIDGETS } from '../src/widgets/index.js';
@@ -373,6 +373,25 @@ test('the trigger options are the values the code sends', () => {
     optionsOf(SCENE_TRIGGERS.DEPARTURE_APPROACHING, 'threshold'),
     DEPARTURE_THRESHOLDS.map(String),
   );
+  assert.deepEqual(
+    optionsOf(SCENE_TRIGGERS.DEPARTURE_APPROACHING, 'tracking'),
+    Object.values(TRACKING),
+  );
+});
+
+test('by default, a departure that is only scheduled starts no scene', () => {
+  const [trigger] = manifest.scene_triggers;
+  const tracking = trigger.fields.find(({ key }) => key === 'tracking');
+  assert.equal(tracking.default, TRACKING.LIVE);
+  // Left empty, it would match both values: two events for one bus.
+  assert.equal(tracking.required, true);
+  const typeOf = (entries, key) => entries.find((entry) => entry.key === key)?.type;
+  const [action] = manifest.scene_actions;
+  for (const entries of [trigger.variables, action.outputs]) {
+    assert.equal(typeOf(entries, 'realtime'), 'boolean');
+    assert.equal(typeOf(entries, 'timing'), 'string');
+  }
+  assert.equal(typeOf(action.outputs, 'following_realtime'), 'boolean');
 });
 
 test('every device field of a scene or a widget lists the integration devices', () => {

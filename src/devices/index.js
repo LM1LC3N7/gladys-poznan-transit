@@ -21,7 +21,7 @@
 //                                  widgets and the scene actions use it)
 //   - onPoll(gladys, config)     : periodic read, publishes the states and
 //                                  returns the reading (the scene triggers
-//                                  compare two of them)
+//                                  follow the runs in them)
 //
 // Nothing here is controllable: transit data is read-only, so no blueprint
 // implements onSetValue.
@@ -152,7 +152,8 @@ export async function pollDevice(gladys, device, config) {
   }
   recordReadSuccess(blueprint.key);
   recordReading(blueprint.key, reading);
-  await publishSceneEvents(gladys, blueprint, deviceName(gladys, blueprint, config), reading);
+  const name = deviceName(gladys, blueprint, config);
+  await publishSceneEvents(gladys, blueprint, name, reading, config.language);
 }
 
 /**

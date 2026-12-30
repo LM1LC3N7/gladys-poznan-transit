@@ -27,13 +27,13 @@ User documentation: [français](docs/fr.md) · [English](docs/en.md).
 
 ## What you get in Gladys
 
-| Kind                  | Content                                            |
-| --------------------- | -------------------------------------------------- |
-| Devices               | one per stop pole (minutes to wait, line, summary) |
-| Dashboard widget      | departures board                                   |
-| Scene trigger         | departure approaching (1–15 min)                   |
-| Scene action          | read the next departures of a stop                 |
-| Configuration buttons | find a stop by name                                |
+| Kind                  | Content                                                   |
+| --------------------- | --------------------------------------------------------- |
+| Devices               | one per stop pole (minutes to wait, line, summary)        |
+| Dashboard widget      | departures board                                          |
+| Scene trigger         | departure approaching (1–15 min, tracked live by default) |
+| Scene action          | read the next departures of a stop                        |
+| Configuration buttons | find a stop by name                                       |
 
 Requires Gladys **5.3.0** or later.
 
@@ -56,8 +56,12 @@ Requires Gladys **5.3.0** or later.
   feed keeps its timetable time, shown as scheduled ("~"); the feed never marks
   a trip as canceled, so such a time may be the one of a canceled trip. A
   vehicle still at its first stop leaves "now" at the earliest; over an hour
-  late, it does not run the trip. With two vehicles on one trip, a stop takes
-  the most advanced of those that have not passed it.
+  late, it is taken off: almost always a vehicle that does not run the trip. With
+  two vehicles on one trip, a stop takes the most advanced of those that have not
+  passed it, then the next one once the time of the first is over.
+- **Scenes** (`src/scenes/triggers.js`): the trigger only counts the vehicles
+  tracked live, unless the scene asks for the scheduled ones ("~") too, and the
+  scenes are told which one it is. A run fires once per number of minutes.
 - **The stop table** (`gtfs/stops.json`, `gtfs/routes.json`) is generated from
   the static archives (the last ordinary period and every later one, merged) by
   `npm run update-stops` and ships with the image. It

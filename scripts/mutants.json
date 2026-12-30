@@ -732,22 +732,22 @@
     "to": ""
   },
   {
-    "name": "two vehicles: the last of the feed wins",
+    "name": "two vehicles: the first of the feed wins",
     "file": "src/api/realtime.js",
-    "from": "if (ahead > 0 || (ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))) {",
-    "to": "if (true) {"
+    "from": "    .sort(comesFirst)\n",
+    "to": ""
   },
   {
     "name": "two vehicles: the least advanced wins",
     "file": "src/api/realtime.js",
-    "from": "if (ahead > 0 ||",
-    "to": "if (!last || ahead < 0 ||"
+    "from": "return b.stopSequence - a.stopSequence;",
+    "to": "return a.stopSequence - b.stopSequence;"
   },
   {
     "name": "two vehicles at the same place: the first of the feed wins",
     "file": "src/api/realtime.js",
-    "from": "(ahead === 0 && (update.delay ?? Infinity) < (last.delay ?? Infinity))",
-    "to": "false"
+    "from": "return (a.delay ?? Number.MAX_VALUE) - (b.delay ?? Number.MAX_VALUE);",
+    "to": "return 0;"
   },
   {
     "name": "two vehicles: only the last one kept",
@@ -850,5 +850,179 @@
     "file": "src/api/transitous.js",
     "from": "  if (lists.length === 0) throw answers[0].reason;\n",
     "to": ""
+  },
+  {
+    "name": "one vehicle: its last update in the feed speaks",
+    "file": "src/api/realtime.js",
+    "from": "if (!last || comesFirst(update, last) < 0)",
+    "to": "if (true)"
+  },
+  {
+    "name": "a frozen vehicle hides the one that comes after it",
+    "file": "src/api/realtime.js",
+    "from": "words.find((word) => !isOver(word)) ?? words[0]",
+    "to": "words[0]"
+  },
+  {
+    "name": "two updates of one vehicle taken for two vehicles",
+    "file": "src/api/realtime.js",
+    "from": "({ ...update, vehicle })",
+    "to": "({ ...update, vehicle: update.stopSequence })"
+  },
+  {
+    "name": "the vehicles of a trip not told apart",
+    "file": "src/api/realtime.js",
+    "from": "({ ...update, vehicle })",
+    "to": "update"
+  },
+  {
+    "name": "the next vehicle speaks too early",
+    "file": "src/api/realtime.js",
+    "from": "const overUnder = nowSeconds - DEPARTED_GRACE_SECONDS - scheduled;",
+    "to": "const overUnder = nowSeconds - scheduled;"
+  },
+  {
+    "name": "a stop skipped by one vehicle is given to the other",
+    "file": "src/api/realtime.js",
+    "from": "!word?.skipped && ",
+    "to": ""
+  },
+  {
+    "name": "a vehicle without a delay is never over",
+    "file": "src/api/realtime.js",
+    "from": "(word?.delay ?? 0) < overUnder",
+    "to": "word?.delay < overUnder"
+  },
+  {
+    "name": "the run changes with the copy the feed follows",
+    "file": "src/api/realtime.js",
+    "from": "runId: `${key} ${rank}`",
+    "to": "runId: `${date}_${visit.trip}`"
+  },
+  {
+    "name": "two vehicles at the same time are one run",
+    "file": "src/api/realtime.js",
+    "from": "runId: `${key} ${rank}`",
+    "to": "runId: key"
+  },
+  {
+    "name": "the rank counts both service days",
+    "file": "src/api/realtime.js",
+    "from": "    const rank = alike.get(`${date} ${key}`) ?? 0;\n    alike.set(`${date} ${key}`, rank + 1);",
+    "to": "    const rank = alike.get(key) ?? 0;\n    alike.set(key, rank + 1);"
+  },
+  {
+    "name": "a run without an identity followed",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (!departure.runId) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a scheduled departure starts the scenes that wait for a live one",
+    "file": "src/scenes/triggers.js",
+    "from": ": [TRACKING.ALL];",
+    "to": ": [TRACKING.LIVE, TRACKING.ALL];"
+  },
+  {
+    "name": "a tracked departure does not answer the scenes that count both",
+    "file": "src/scenes/triggers.js",
+    "from": "? [TRACKING.LIVE, TRACKING.ALL]",
+    "to": "? [TRACKING.LIVE]"
+  },
+  {
+    "name": "the scheduled time of a run once tracked counts",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (run.tracked && !departure.realtime) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a run is not known as tracked",
+    "file": "src/scenes/triggers.js",
+    "from": "    run.tracked ||= departure.realtime;\n",
+    "to": ""
+  },
+  {
+    "name": "a mark fires again when the estimate swings",
+    "file": "src/scenes/triggers.js",
+    "from": "        if (run.fired.has(mark)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "scheduled then tracked fires twice",
+    "file": "src/scenes/triggers.js",
+    "from": "const mark = `${tracking}:${threshold}`;",
+    "to": "const mark = `${tracking}:${threshold}:${departure.realtime}`;"
+  },
+  {
+    "name": "one mark for both kinds of scenes",
+    "file": "src/scenes/triggers.js",
+    "from": "const mark = `${tracking}:${threshold}`;",
+    "to": "const mark = `${threshold}`;"
+  },
+  {
+    "name": "a run that appears near fires",
+    "file": "src/scenes/triggers.js",
+    "from": "      if (!run.above.has(threshold)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "the runs are never forgotten",
+    "file": "src/scenes/triggers.js",
+    "from": "now - run.seenAt > FORGET_RUN_MS",
+    "to": "false"
+  },
+  {
+    "name": "a run is forgotten while it is listed",
+    "file": "src/scenes/triggers.js",
+    "from": "    run.seenAt = now;\n",
+    "to": "    run.seenAt ??= now;\n"
+  },
+  {
+    "name": "an event refused by Gladys is lost",
+    "file": "src/scenes/triggers.js",
+    "from": "      undo();\n",
+    "to": ""
+  },
+  {
+    "name": "an outage compares across the hole",
+    "file": "src/scenes/triggers.js",
+    "from": "  for (const run of followedRuns.get(key)?.values() ?? []) run.above.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "an outage forgets what was sent",
+    "file": "src/scenes/triggers.js",
+    "from": "?.values() ?? []) run.above.clear();",
+    "to": "?.values() ?? []) followedRuns.delete(key);"
+  },
+  {
+    "name": "the scene is told that a scheduled time is tracked",
+    "file": "src/scenes/triggers.js",
+    "from": "return { realtime: departure.realtime,",
+    "to": "return { realtime: true,"
+  },
+  {
+    "name": "the words of the scene do not tell tracked from scheduled",
+    "file": "src/scenes/triggers.js",
+    "from": "departure.realtime ? TIMING_LABELS.live : TIMING_LABELS.scheduled",
+    "to": "TIMING_LABELS.live"
+  },
+  {
+    "name": "the action does not say how the time is known",
+    "file": "src/scenes/actions.js",
+    "from": "      ...timingOf(next, config.language),\n",
+    "to": ""
+  },
+  {
+    "name": "the action does not say it of the following one",
+    "file": "src/scenes/actions.js",
+    "from": "following?.realtime ?? null",
+    "to": "null"
+  },
+  {
+    "name": "the words of the scene always in English",
+    "file": "src/scenes/triggers.js",
+    "from": "timing: label[language]",
+    "to": "timing: label.en"
   }
 ]

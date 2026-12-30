@@ -84,7 +84,7 @@ src/devices/publish.js        publishes only to the features the created device 
 src/devices/readings.js       last reading per device, shared with the widgets
 src/devices/refreshLoop.js    the container's own ticker over the created devices
 src/devices/outage.js         reads failing in a row: unknown states once, status line
-src/scenes/triggers.js        scene events, computed between two polls of a device
+src/scenes/triggers.js        scene events, computed from the consecutive polls of a device
 src/scenes/actions.js         scene actions: a fresh read handed to the scene
 src/widgets/index.js          dashboard widget
 scripts/update-stops.mjs      generates gtfs/ from a static archive (no dependency)
@@ -123,12 +123,15 @@ day>.zip`), the size and the publication time of every archive still offered.
   past trip). So the bound is an hour there too.
 - **Two entities may share a trip_id** (26 of 26 reads, then 14 of 71, on
   2026-12-30), in an order that changes between reads; often one of the two has stopped reporting.
-  `delayAt` takes the most advanced vehicle that has not passed the stop.
+  `delayAt` takes the most advanced vehicle that has not passed the stop, then
+  the next one once the time of the first is over.
 - **No trip is ever marked CANCELED** (501 of 501 SCHEDULED, 2026-12-30): a
-  canceled trip is only missing from the feed, like one not started yet.
+  canceled trip is only missing from the feed, like one not started yet: **never
+  start a scene on a scheduled time by default**.
 - **Night buses written twice** around a holiday (seen on 2026-12-24 and 25):
   27:00 of a day and 3:00 of the next. `boardFromFeed` keeps one: same route,
-  headsign and instant on two service days. The feed names trips of both days.
+  headsign and instant on two service days. The feed names trips of both days:
+  `runId` is the same for the two copies, `tripId` is not.
 - **Real time**: `/pl/dla-deweloperow/getGtfsRtFile?file=trip_updates.pb`,
   rebuilt every few seconds (400 bytes at night, 34 KB by day). One
   `stop_time_update` per trip with `stop_sequence` (from 0) and

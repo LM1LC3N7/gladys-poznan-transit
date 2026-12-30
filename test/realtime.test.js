@@ -221,11 +221,13 @@ test('a departure held at the first stop never vanishes nor goes back to the tim
 test('a held departure starts no scene, and leaves without a jump', async () => {
   const boards = await lateBoards();
   const fired = [];
-  let before = boards(0, [update(0, -30)]);
+  const followed = [new Map(), new Map()];
+  let before;
   const see = (now) => {
-    now.forEach((board, i) => fired.push(...departureCrossings(before[i], board)));
+    now.forEach((board, i) => fired.push(...departureCrossings(followed[i], board)));
     before = now;
   };
+  see(boards(0, [update(0, -30)]));
   // Held 45 minutes, read every minute with a report 23 to 32 s old.
   for (let s = 60; s <= 2700; s += 60) see(boards(s, [update(0, s - 23 - (s % 10))]));
   see(boards(2705, [update(0, 2680)]));
@@ -291,6 +293,76 @@ test('two vehicles on a trip: the next one to come, whatever their order in the 
   // Canceled, the most advanced one does not speak for the trip.
   assert.deepEqual(board([{ ...ahead, relationship: 3 }, behind]), ['70']);
   assert.deepEqual(board([ahead, entity({ startDate: '20261222' }, update(3, 0))]), ['61']);
+});
+
+test('a vehicle that stopped reporting does not hide the one that comes after it', async () => {
+  // Scheduled at 13:00: one vehicle frozen at 8, on time; the other at 3, 15
+  // minutes late. The stop is the 9th.
+  const days = [await dayOf('20261223', [run('twice', 13 * 3600, { sequence: 9 })])];
+  const board = (seconds, ...vehicles) =>
+    shown(
+      boardFromFeed(
+        { trips: vehicles.map((updates) => ({ tripId: 'twice', updates })) },
+        { days },
+        stop71,
+        days[0].start + 13 * 3600 + seconds,
+      ),
+    );
+  const [frozen, moving] = [[update(8, 0)], [update(3, 900)]];
+  for (const both of [
+    [frozen, moving],
+    [moving, frozen],
+  ]) {
+    assert.deepEqual(board(-60, ...both), ['1'], 'the most advanced, while it may come');
+    assert.deepEqual(board(30, ...both), ['0']);
+    assert.deepEqual(board(31, ...both), ['14'], 'its time is over: the next one');
+    assert.deepEqual(board(900, ...both), ['0']);
+    assert.deepEqual(board(931, ...both), [], 'both are over');
+  }
+  assert.deepEqual(board(31, frozen), [], 'nobody comes after it');
+  // Without a delay to believe, it stands at the scheduled time: over as well.
+  assert.deepEqual(board(31, [update(8, undefined)], moving), ['14']);
+  // It does not call at this stop: nothing says that the other one does.
+  assert.deepEqual(board(31, [update(9, 0, 1)], moving), []);
+  // Two updates of one vehicle: the last one speaks, over or not.
+  assert.deepEqual(board(31, [update(3, 900), update(8, 0)]), []);
+});
+
+test('a night bus of two service days stays one run when the feed changes copy', async () => {
+  const start = serviceDayStart('20261224');
+  const days = [
+    await dayOf('20261223', [run('eve', 27 * 3600)]),
+    await dayOf('20261224', [
+      run('twin', 3 * 3600),
+      run('pair1', 4 * 3600),
+      run('pair2', 4 * 3600),
+    ]),
+  ];
+  const known = new Map();
+  const fired = [];
+  const see = (minutesBefore, ...trips) => {
+    const feed = trips.map((tripId) => ({ tripId, updates: [update(1, 0)] }));
+    const board = boardFromFeed(
+      { trips: feed },
+      { days },
+      stop71,
+      start + (180 - minutesBefore) * 60,
+    );
+    fired.push(...departureCrossings(known, board).map((c) => `${c.tracking}:${c.threshold}`));
+    return board;
+  };
+  see(11, 'eve');
+  see(10, 'eve');
+  // The other copy, further then closer again: the same bus.
+  see(11, 'twin');
+  see(10, 'twin');
+  see(10, 'eve');
+  see(9);
+  assert.deepEqual(fired, ['live:10', 'all:10']);
+  // Two vehicles at the same time on the same day are two runs.
+  const runs = see(-10).map(({ runId }) => runId);
+  assert.equal(runs.length, 2);
+  assert.equal(new Set(runs).size, 2);
 });
 
 test('a night line of yesterday, after midnight, is on the board with its delay', async () => {
