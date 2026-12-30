@@ -113,11 +113,21 @@ day>.zip`), the size and the publication time of every archive still offered.
   Times run to 30:32; `calendar_dates.txt` is empty; `pickup_type` 1 at the
   last stop of a trip, 3 on demand. trip_ids are numbered anew by every
   archive; `stop_code` is stable (2023 to 2026).
+- **By day** (2026-12-30, 12 reads over 9 minutes, 501 trips): header 23 to
+  32 s old; after the first stop, half of the delays under 45 s, 1 % over
+  10 minutes; at sequence 0, either under a minute or over an hour (garbage):
+  the 10-minute limit there cuts nothing real.
+- **Night buses written twice** around a holiday (seen on 2026-12-24 and 25):
+  27:00 of a day and 3:00 of the next. `boardFromFeed` keeps one: same route,
+  headsign and instant on two service days. The feed names trips of both days.
 - **Real time**: `/pl/dla-deweloperow/getGtfsRtFile?file=trip_updates.pb`,
   rebuilt every few seconds (400 bytes at night, 34 KB by day). One
   `stop_time_update` per trip with `stop_sequence` (from 0) and
-  `arrival.delay`. Absurd delays (over two hours) are seen at sequence 0: a
-  vehicle at the terminus, tied to the wrong trip; hence the bounds on delays.
+  `arrival.delay`. The sequence is the one of the NEXT stop: 20 reads over 9
+  minutes (night of 2026-12-24, 5 trips) saw timetable + delay count down to
+  about now, then the sequence move on, the same as in `vehicle_positions.pb`.
+  At sequence 0 the delay is the time since the scheduled start and grows while
+  the vehicle waits (over five hours seen); hence the bounds on delays.
 - **No alerts feed.** `vehicle_positions.pb` exists and is not read.
 - **Transitous**: ids are `pl-Poznań_<stop_id>`. Usage policy: open-source
   non-commercial, User-Agent with a contact, stay light: keep the caches.

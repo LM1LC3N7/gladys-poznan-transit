@@ -21,6 +21,7 @@ import {
   FEED_REBUILD_MS,
   DEAD_FEED_SECONDS,
   MAX_DELAY_SECONDS,
+  MAX_START_DELAY_SECONDS,
   MIN_DELAY_SECONDS,
 } from '../src/api/realtime.js';
 import {
@@ -150,6 +151,12 @@ test('a delay out of bounds is no delay, and the first stop is never left early'
   assert.equal(word([update(2, MAX_DELAY_SECONDS + 1)], 3), null);
   assert.deepEqual(word([update(2, MIN_DELAY_SECONDS)], 3), { delay: MIN_DELAY_SECONDS });
   assert.equal(word([update(2, MIN_DELAY_SECONDS - 1)], 3), null);
+  // At the first stop the "delay" of a vehicle that stays there only grows.
+  const most = MAX_START_DELAY_SECONDS;
+  assert.deepEqual(word([update(0, most)], 5), { delay: most });
+  assert.equal(word([update(0, most + 1)], 0), null);
+  assert.equal(word([update(0, most + 1)], 5), null);
+  assert.deepEqual(word([update(1, most + 1)], 5), { delay: most + 1 });
   assert.deepEqual(word([update(0, -400)], 0), { delay: 0 });
   assert.deepEqual(word([update(0, -400)], 5), { delay: 0 });
   assert.deepEqual(word([update(1, -40)], 5), { delay: -40 });
@@ -179,6 +186,38 @@ test('a night line of yesterday, after midnight, is on the board with its delay'
     ['20261223_night', 12],
     ['20261224_day', 180],
   ]);
+});
+
+test('a night bus written on two service days is one departure', async () => {
+  // 02:00 on the 24th: 27:00 of the 23rd is 3:00 of the 24th.
+  const now = serviceDayStart('20261224') + 2 * 3600;
+  const days = [
+    await dayOf('20261223', [run('eve', 27 * 3600)]),
+    // Two vehicles of the same day at the same time stay two.
+    await dayOf('20261224', [
+      run('twin', 3 * 3600),
+      { ...run('other', 3 * 3600), route: '7' },
+      run('pair1', 4 * 3600),
+      run('pair2', 4 * 3600),
+    ]),
+  ];
+  const board = (trips) =>
+    boardFromFeed({ trips }, { days }, stop71, now)
+      .map(({ tripId, minutes }) => [tripId.slice(9), minutes])
+      .filter(([id]) => id === 'eve' || id === 'twin');
+  const live = (tripId, ...updates) => ({ tripId, updates });
+  assert.deepEqual(board([]), [['eve', 60]]);
+  // The one the feed follows speaks, whichever day it is of.
+  assert.deepEqual(board([live('eve', update(1, 120))]), [['eve', 62]]);
+  assert.deepEqual(board([live('twin', update(1, 120))]), [['twin', 62]]);
+  // Gone or canceled: its twin does not bring it back.
+  assert.deepEqual(board([live('twin', update(9, 0))]), []);
+  assert.deepEqual(board([{ ...live('twin'), relationship: 3 }]), []);
+  const all = boardFromFeed({ trips: [] }, { days }, stop71, now);
+  assert.deepEqual(
+    all.map(({ tripId }) => tripId.slice(9)),
+    ['eve', 'other', 'pair1', 'pair2'],
+  );
 });
 
 test('the update of a trip_id that runs every day is for the run of its date', async () => {

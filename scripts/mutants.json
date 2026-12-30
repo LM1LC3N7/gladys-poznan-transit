@@ -676,5 +676,23 @@
     "file": "src/api/timetable.js",
     "from": "if (stopped) return Promise.resolve();",
     "to": ""
+  },
+  {
+    "name": "a vehicle that stays at its first stop believed",
+    "file": "src/api/realtime.js",
+    "from": "  if (last.stopSequence === 0 && last.delay > MAX_START_DELAY_SECONDS) return null;\n",
+    "to": ""
+  },
+  {
+    "name": "a night bus of two service days shown twice",
+    "file": "src/api/realtime.js",
+    "from": "    if (speaks.get(key).date !== date) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "the twin the feed follows not preferred",
+    "file": "src/api/realtime.js",
+    "from": " || (run && !speaks.get(key).run)",
+    "to": ""
   }
 ]

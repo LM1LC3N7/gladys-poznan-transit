@@ -371,11 +371,18 @@ export async function getTripUpdates(config, { mono = performance.now() } = {}) 
  */
 export const MAX_DELAY_SECONDS = 60 * 60;
 export const MIN_DELAY_SECONDS = -15 * 60;
+/**
+ * The same at the first stop, where the "delay" is the time gone by since the
+ * scheduled start and grows as long as the vehicle stays there: believed, it
+ * would show a departure "now" for an hour.
+ */
+export const MAX_START_DELAY_SECONDS = 10 * 60;
 /** How far ahead of now a trip of the feed is looked for. */
 const LIVE_AHEAD_SECONDS = 3 * 3600;
 
 /**
- * The delay a trip of the feed gives one of its visits: the one of the last
+ * The delay a trip of the feed gives one of its visits (the feed names the
+ * NEXT stop of the vehicle, seen 2026-12): the one of the last
  * update at or before that stop, as GTFS-Realtime propagates it.
  *
  * @param {{ updates: { stopSequence?: number, delay?: number, relationship: number }[] }} trip
@@ -404,6 +411,7 @@ export function delayAt(trip, sequence) {
   if (last.relationship === STOP_SCHEDULE_RELATIONSHIP.NO_DATA) return null;
   if (!Number.isInteger(last.delay)) return null;
   if (last.delay > MAX_DELAY_SECONDS || last.delay < MIN_DELAY_SECONDS) return null;
+  if (last.stopSequence === 0 && last.delay > MAX_START_DELAY_SECONDS) return null;
   // Nobody leaves the first stop ahead of time: early there is a vehicle that
   // waits for its departure.
   return { delay: last.stopSequence === 0 ? Math.max(0, last.delay) : last.delay };
@@ -424,7 +432,9 @@ export function delayAt(trip, sequence) {
  */
 export function boardFromFeed(feed, timetable, stop, nowSeconds) {
   const live = new Map(feed.trips.map((trip) => [trip.tripId, trip]));
-  const departures = [];
+  const runs = [];
+  /** The service day that speaks for a departure written on two of them. */
+  const speaks = new Map();
   for (const { date, start, tables } of timetable.days) {
     for (const visit of tables?.visits.get(stop.id) ?? []) {
       const scheduled = start + visit.time;
@@ -442,23 +452,34 @@ export function boardFromFeed(feed, timetable, stop, nowSeconds) {
         scheduled < nowSeconds + LIVE_AHEAD_SECONDS
           ? candidate
           : null;
-      if (run?.relationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;
-      const word = run ? delayAt(run, visit.sequence) : null;
-      if (word?.gone || word?.skipped) continue;
-      const time = scheduled + (word?.delay ?? 0);
-      if (time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;
-      departures.push({
-        route: trip.route,
-        headsign: tidyHeadsign(visit.headsign || trip.headsign, trip.route),
-        // The run of a day: the same trip_id tomorrow is another departure.
-        tripId: `${date}_${visit.trip}`,
-        directionId: trip.directionId,
-        time,
-        minutes: Math.max(0, Math.floor((time - nowSeconds) / 60)),
-        delaySeconds: word?.delay,
-        realtime: word !== null,
-      });
+      const headsign = tidyHeadsign(visit.headsign || trip.headsign, trip.route);
+      const key = JSON.stringify([scheduled, trip.route, headsign]);
+      if (!speaks.has(key) || (run && !speaks.get(key).run)) speaks.set(key, { date, run });
+      runs.push({ key, date, scheduled, visit, trip, headsign, run });
     }
+  }
+  const departures = [];
+  for (const { key, date, scheduled, visit, trip, headsign, run } of runs) {
+    // Around a holiday the night buses are written twice (seen 2026-12-24): at
+    // 27:00 of a day and at 3:00 of the next. One departure: the one the feed
+    // follows, the one of the first day otherwise.
+    if (speaks.get(key).date !== date) continue;
+    if (run?.relationship === TRIP_SCHEDULE_RELATIONSHIP.CANCELED) continue;
+    const word = run ? delayAt(run, visit.sequence) : null;
+    if (word?.gone || word?.skipped) continue;
+    const time = scheduled + (word?.delay ?? 0);
+    if (time < nowSeconds - DEPARTED_GRACE_SECONDS) continue;
+    departures.push({
+      route: trip.route,
+      headsign,
+      // The run of a day: the same trip_id tomorrow is another departure.
+      tripId: `${date}_${visit.trip}`,
+      directionId: trip.directionId,
+      time,
+      minutes: Math.max(0, Math.floor((time - nowSeconds) / 60)),
+      delaySeconds: word?.delay,
+      realtime: word !== null,
+    });
   }
   return departures.sort((a, b) => a.time - b.time);
 }
