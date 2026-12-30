@@ -245,6 +245,18 @@ test('no late event for a vehicle that left, nor after a read without it', async
   assert.deepEqual(await read(0), []);
 });
 
+test('a vehicle that has left crosses no mark any more, unless it is still to come', async () => {
+  // Seen on 2026-12-30: 6 minutes away, then gone at the next read.
+  let read = attempts();
+  await read(6);
+  assert.deepEqual(await read(0, null, { gone: true }), []);
+  // Its delay grew: it did not leave.
+  assert.deepEqual(await read(4), [5]);
+  read = attempts();
+  await read(6);
+  assert.deepEqual(await read(0, null, { gone: false }), [1, 2, 3, 5]);
+});
+
 test('each kind of scene has its own second try', async () => {
   const gladys = createFakeGladys();
   const accept = gladys.publishSceneEvent;
@@ -343,12 +355,13 @@ test('the scene is told whether the time is tracked or scheduled, in its languag
 test('the departure trigger carries the stop device and the threshold as a string', async (t) => {
   await useTimetable(t);
   const gladys = createFakeGladys();
-  // Scheduled in 7.5 minutes; then the feed says 3 minutes early.
+  // On its way, scheduled in 7.5 minutes; then the feed says 3 minutes early.
   const now = Date.now();
-  stubFetch(world(now, [{ minutes: 7.5 }]));
+  const bus = { minutes: 7.5, startedAgo: 20 };
+  stubFetch(world(now, [bus]));
   await pollDevice(gladys, { external_id: 'transit-stop:RKAP71' }, config);
   restoreFetch();
-  stubFetch(world(now, [{ minutes: 7.5, delay: -180 }]));
+  stubFetch(world(now, [{ ...bus, delay: -180 }]));
   clearPollSchedule();
   clearRealtimeCache();
   await pollDevice(gladys, { external_id: 'transit-stop:RKAP71' }, config);

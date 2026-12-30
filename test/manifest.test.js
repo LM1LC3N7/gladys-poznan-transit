@@ -18,6 +18,7 @@ import { DEPARTURE_THRESHOLDS, SCENE_TRIGGERS, TRACKING } from '../src/scenes/tr
 import { NETWORK } from '../src/network.js';
 import { SCENE_ACTIONS } from '../src/scenes/actions.js';
 import { WIDGETS } from '../src/widgets/index.js';
+import { routeLabel } from '../src/api/stops.js';
 
 const manifest = JSON.parse(
   await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
@@ -324,6 +325,22 @@ test('the capability declarations stay within the store bounds', () => {
   for (const action of manifest.scene_actions) {
     assert.ok(action.timeout_seconds >= 5 && action.timeout_seconds <= 120);
   }
+});
+
+test('the route filter of the trigger says that Gladys compares it letter by letter', () => {
+  const [trigger] = manifest.scene_triggers;
+  const { description } = trigger.fields.find(({ key }) => key === 'route');
+  for (const [language, never] of [
+    ['en', 'never starts'],
+    ['fr', 'ne part jamais'],
+  ]) {
+    for (const words of ['T7', 't7', '5', '05', never]) {
+      assert.ok(description[language].includes(words), `${language}: ${words}`);
+    }
+  }
+  // Its examples are the names the events carry.
+  assert.equal(routeLabel('T7'), 'T7');
+  assert.equal(routeLabel('5'), '5');
 });
 
 test('widget settings never hold a secret', () => {

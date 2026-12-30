@@ -113,6 +113,9 @@ export function clearSceneMemory() {
  * time says nothing any more: a bus 40 minutes away whose tracking stops must
  * not read as 5 minutes away.
  *
+ * A vehicle that has left fires nothing: seen 6 minutes away, then gone, it is
+ * too late to say that it comes in 5.
+ *
  * An event Gladys did not take is tried once more, by the next read, when it
  * is still the lowest mark of a vehicle that has not left.
  *
@@ -144,6 +147,8 @@ export function departureCrossings(runs, departures, now = performance.now()) {
     run.seenAt = now;
     run.tracked ||= departure.realtime;
     if (run.tracked && !departure.realtime) continue;
+    // The vehicle has left: too late for any mark.
+    if (departure.gone) continue;
     const answersTo = departure.realtime ? [TRACKING.LIVE, TRACKING.ALL] : [TRACKING.ALL];
     const markOf = (tracking, threshold) => `${tracking}:${threshold}`;
     for (const threshold of DEPARTURE_THRESHOLDS) {
@@ -159,7 +164,6 @@ export function departureCrossings(runs, departures, now = performance.now()) {
         crossings.push({ departure, threshold, tracking, refused: () => run.refused.add(mark) });
       }
     }
-    if (departure.gone) continue;
     for (const tracking of answersTo) {
       // "10 minutes" is not worth saying any more once "3 minutes" is true.
       const lowest = DEPARTURE_THRESHOLDS.find(

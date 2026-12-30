@@ -150,9 +150,11 @@ export function tripFeed(updates, timestamp = Math.floor(Date.now() / 1000)) {
  *
  * @param {number} now ms
  * @param {{ minutes: number, stop?: string, route?: string, headsign?: string,
- *   delay?: number | null, id?: string, sequence?: number, canceled?: boolean }[]} departures
+ *   delay?: number | null, id?: string, sequence?: number, canceled?: boolean,
+ *   startedAgo?: number }[]} departures
  *   `minutes` from now to the SCHEDULED time; `delay` (seconds) puts the trip
- *   in the feed, null leaves it out of it (0 by default)
+ *   in the feed, null leaves it out of it (0 by default). The trip starts at that
+ *   stop, or left another one `startedAgo` minutes ago
  * @param {{ timestamp?: number }} [options] the header of the feed
  */
 export function world(now, departures, { timestamp = Math.floor(now / 1000) } = {}) {
@@ -160,18 +162,19 @@ export function world(now, departures, { timestamp = Math.floor(now / 1000) } = 
   const days = [-2, -1, 0, 1, 2, 3].map((offset) => addDays(today, offset));
   const trips = departures.map((departure, index) => {
     const at = now + departure.minutes * 60_000;
-    const { date } = localDay(at);
+    const { startedAgo } = departure;
+    const { date } = localDay(startedAgo === undefined ? at : now - startedAgo * 60_000);
+    const timeOf = (ms) => Math.floor(ms / 1000) - serviceDayStart(date);
     return {
       id: departure.id ?? `1_${index}^Y+`,
       service: date,
       route: departure.route,
       headsign: departure.headsign,
       calls: [
-        {
-          stop: departure.stop,
-          sequence: departure.sequence ?? 4,
-          time: Math.floor(at / 1000) - serviceDayStart(date),
-        },
+        ...(startedAgo === undefined
+          ? []
+          : [{ stop: 'POGL01', sequence: 0, time: timeOf(now - startedAgo * 60_000) }]),
+        { stop: departure.stop, sequence: departure.sequence ?? 4, time: timeOf(at) },
       ],
     };
   });

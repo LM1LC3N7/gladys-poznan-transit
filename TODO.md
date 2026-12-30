@@ -44,7 +44,26 @@
   unreadable or full: nothing asked in the first 10 minutes of a run.
 - **A delay applies to the stops ahead** of the sequence of the update; a stop
   behind it is gone. More than 15 minutes early, the trip shows its timetable time.
-- **Held at the first stop** (sequence 0): the vehicle leaves now at the
+- **Until its trip is due to start, a vehicle is at the first stop** (`delayAt`),
+  whatever sequence the feed gives (review r4). Seen on 2026-12-30 (67 reads):
+  44 trips of 739 announced further on over a minute before their start, 30 of them
+  at 1, the others between 7 and 35, with the delay of the first stop (-600 s ten
+  minutes before). Believed, that delay showed the stops ahead up to 15
+  minutes early, "tracked live", and took the ones behind off the board. The hour
+  is compared with the date of the feed, half a minute to two minutes behind our
+  clock.
+  - One that really leaves early shows its scheduled time until the hour. Seen: 86 s
+    early at most, for one read; of 731 vehicles past their first stop within 4
+    minutes after the hour, 5 were over a minute early.
+  - After the hour, the feed may go on: at 13 for a bus 5 minutes late, at 1 for
+    most late ones. The stops behind stay on the board, "0 min" at the first one,
+    while the delay is within 30 s of the time gone by since the start. Only for a
+    vehicle alone on its trip: the one that waits further along the line
+    (`src/api/vehicles.js`) has the same delay.
+  - Not handled: a vehicle that stops reporting before its hour (seen once, -626 s
+    for 10 minutes; another one had taken the trip over). Still in the feed after
+    the hour, it would show the trip as early as that.
+- **Held at the first stop**: the vehicle leaves now at the
   earliest, so its delay is the time gone by since the scheduled start (the
   first row of the trip in the archive), at most 2 minutes more than its last
   report. Shown up to an hour (`MAX_DELAY_SECONDS`), the same bound as on the
@@ -94,7 +113,11 @@
   15 s, connection cut) counts as sent. A refusal (`GladysApiError`), or a
   connection never made ("fetch failed" caused by ECONNREFUSED, ENOTFOUND,
   EAI_AGAIN, UND_ERR_CONNECT_TIMEOUT or any "connect" error): one more try, at the
-  next read, for the lowest mark still true, never for a vehicle that has left.
+  next read, for the lowest mark still true. A vehicle that has left fires nothing,
+  the first time either: a wait that goes from 6 minutes to gone skips "5".
+- **The route filter of the trigger** is compared letter by letter by Gladys, which
+  gives the integration no say: "t7" never matches "T7". The field and the docs say
+  so. The scene action reads the route itself and accepts both.
 - **A run already under a mark when it becomes tracked** fires it then, late,
   if it was seen above the mark before (even in "~"). Once tracked, its
   scheduled time counts no more.

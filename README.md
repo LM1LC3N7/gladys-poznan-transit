@@ -48,14 +48,15 @@ Requires Gladys **5.3.0** or later.
   one archive per period of a few days (about 10 MB each). The integration
   picks the archives that cover yesterday's service day, today and tomorrow,
   reads them as a stream and keeps only the watched stops in memory. The
-  archives are kept in `/data`; the list is read every 3 hours at most, an
-  hour early when the feed runs trips the timetable does not know.
+  archives are kept in `/data`; the list is read every 3 hours at most, or an
+  hour after the last try when the feed runs trips the timetable does not know.
 - **Departures** (`src/api/realtime.js`): one read of the TripUpdates per
   interval (60 s by default, 30 s at least) whatever the number of stops. The
   delay of a trip applies to the stops ahead of it. A trip that is not in the
   feed keeps its timetable time, shown as scheduled ("~"); the feed never marks
-  a trip as canceled, so such a time may be the one of a canceled trip. A
-  vehicle still at its first stop leaves "now" at the earliest; over an hour
+  a trip as canceled, so such a time may be the one of a canceled trip. Until its
+  trip is due to start, a vehicle counts as being at the first stop, wherever the
+  feed puts it. Still there after that, it leaves "now" at the earliest; over an hour
   late, it is taken off: almost always a vehicle that does not run the trip. With
   two vehicles on one trip, a stop takes the most advanced of those that have not
   passed it, then the next one once the time of the first is over; the one that

@@ -67,6 +67,19 @@ test('no located house, no permission, nothing wanted: each has its own status',
   assert.equal((await refreshSuggestions(gladys, off)).status, 'disabled');
 });
 
+test('the logs never name the house', async (t) => {
+  const lines = [];
+  for (const stream of ['log', 'error']) {
+    t.mock.method(console, stream, (...args) => lines.push(args.join(' ')));
+  }
+  stubFetch(routes());
+  const gladys = createFakeGladys();
+  gladys.houses = [{ ...gladys.houses[0], name: 'Chez les Kowalski' }];
+  await refreshSuggestions(gladys, normalizeConfig({ nearby_stops: 2 }));
+  assert.ok(lines.some((line) => line.endsWith('Near the house: 2 stop(s) suggested')));
+  assert.doesNotMatch(lines.join('\n'), /Kowalski/);
+});
+
 test('a house far from the network gets nothing to suggest, without failing', async () => {
   stubFetch(routes());
   const gladys = createFakeGladys();

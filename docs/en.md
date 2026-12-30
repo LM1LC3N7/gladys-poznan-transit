@@ -61,6 +61,10 @@ are grey: "~12 min" means "scheduled in 12 minutes".
   The feed does not say which trips are canceled: a time with a **~** can be
   the one of a **canceled** bus or tram, and it then counts down to 0 without
   anything coming. See **Scenes** below.
+- **Until its trip is due to start**, a bus or tram shows its scheduled time at
+  every stop: the feed sometimes puts it further along the line already while it
+  still waits. When it leaves a little early, that only shows once the time of
+  the departure is past.
 - **A bus or tram held at its first stop** after its time stays on the board:
   0 minutes at that stop and, further on, the wait as if it left right now. It
   does not count down until it leaves.
@@ -80,9 +84,9 @@ are grey: "~12 min" means "scheduled in 12 minutes".
 
 When a server is overloaded (HTTP 429, 5xx), no longer publishes the feed
 (HTTP 404, 410) or does not answer, the integration leaves it alone for a
-minute, then 2, 4… up to 6 hours, or longer if the server asks for it
-(`Retry-After`, capped at 6 hours). This pause survives a restart of the
-integration. One failed read changes nothing on the devices; after 3 failed
+minute, then 2, 4… up to 6 hours. When the server itself asks for a longer wait
+(`Retry-After`), it gets it, up to 6 hours as well. This pause survives a restart
+of the integration. One failed read changes nothing on the devices; after 3 failed
 reads in a row (or 5 minutes), they show 999, an empty line and “No data right
 now” in the summary, and the status line of the integration says why, until
 the next good read. The widget and the scene action say it too. A real-time
@@ -149,6 +153,12 @@ whether the time is tracked or only scheduled.
   integration or a change of its configuration forgets it).
 - A run tracked only when it is already near starts the scene at that moment,
   so later than the number of minutes you chose.
+- A vehicle that has left starts nothing any more: when its wait goes from 6
+  minutes to "gone" between two reads, the scene set to 5 minutes does not start.
+- **Route**: type it exactly as the departures show it, `T7` and not `t7`, `5`
+  and not `05`, a single one per trigger. Gladys compares letter by letter: typed
+  otherwise, the scene never starts, without any message. The action below accepts
+  both.
 - The scene gets the stop, the line, the minutes, **Tracked live** (yes/no) and
   **Tracked or scheduled** (in words).
 
@@ -170,7 +180,7 @@ when it is only scheduled: **Tracked live** and **Tracked or scheduled** say so,
 | "Poznań GTFS did not answer well lately: next try in …"  | Nothing to do: the integration tries again by itself at that time; the devices show 999.                                   |
 | A stop stays at 999                                      | No departure in the next 12 hours, or a line filter matching no line of the pole.                                          |
 | Every departure carries a ~                              | The buses and trams of this stop are not in the real-time feed (not started yet): the times are the ones of the timetable. |
-| The "Departure approaching" scene does not start         | The vehicle was not tracked live (**~**): see **Departures that count**.                                                   |
+| The "Departure approaching" scene does not start         | The vehicle was not tracked live (**~**), or the line is not typed as the departures show it: see **Scenes**.              |
 
 ### A stop pole that is not in the list
 

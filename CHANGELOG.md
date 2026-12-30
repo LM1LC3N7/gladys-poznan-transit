@@ -17,7 +17,9 @@ the notes of the version's GitHub Release.
   without any key or account: the time of the timetable plus the delay of the
   open GTFS-Realtime TripUpdates, read once a minute by default (30 s at
   least). A trip the feed does not follow shows its timetable time ("~"). Of two
-  vehicles announced on one trip, the one that stands still is left out.
+  vehicles announced on one trip, the one that stands still is left out. A
+  vehicle that waits for its departure leaves at its scheduled time, wherever the
+  feed puts it on the line.
 - The timetable of the day, read at run time from the open archives (the ones
   covering the service days around now), kept in `/data`, looked for again
   every 3 hours at most.
@@ -29,7 +31,8 @@ the notes of the version's GitHub Release.
 - Dashboard widget, scene trigger and scene action. The trigger counts the
   vehicles tracked live; an option of the trigger adds the scheduled departures
   ("~"), which may be canceled ones. Both tell the scene whether the time is
-  tracked or scheduled. A run starts a scene once per number of minutes.
+  tracked or scheduled. A run starts a scene once per number of minutes, never
+  once it has left.
 - A pause per source after a 429, a 5xx, a feed taken off the server or no
   answer (1 minute doubling up to 6 hours, `Retry-After` kept), saved in
   `/data`; bounded response bodies; a feed older than 10 minutes, empty or

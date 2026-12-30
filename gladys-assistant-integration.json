@@ -285,6 +285,10 @@
             "en": "Route (empty: any)",
             "fr": "Ligne (vide : toutes)"
           },
+          "description": {
+            "en": "Exactly as the departures show it: “T7”, not “t7”; “5”, not “05”. Otherwise the scene never starts.",
+            "fr": "Exactement comme dans les passages : « T7 », pas « t7 » ; « 5 », pas « 05 ». Sinon la scène ne part jamais."
+          },
           "placeholder": {
             "en": "5",
             "fr": "5"

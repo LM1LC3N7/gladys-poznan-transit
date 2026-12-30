@@ -60,7 +60,8 @@ export const TAKE_OVER_MS = 10 * 60_000;
  *   the vehicles, by trip, updated
  * @param {T[]} trips
  * @param {number} now monotonic clock
- * @returns {T[]}
+ * @returns {(T & { takesOver?: boolean })[]} `takesOver`: it runs the trip from the
+ *   place that another vehicle had reached, never from the first stop
  */
 export function runningVehicles(followed, trips, now) {
   for (const [key, vehicles] of followed) {
@@ -91,7 +92,7 @@ export function runningVehicles(followed, trips, now) {
       ...update,
       stopSequence: Math.max(update.stopSequence, ...reached),
     }));
-    return [{ ...trip, updates }];
+    return [{ ...trip, updates, takesOver: true }];
   });
 }
 

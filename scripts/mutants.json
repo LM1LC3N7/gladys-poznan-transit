@@ -248,8 +248,8 @@
   {
     "name": "the delay of a later stop taken",
     "file": "src/api/realtime.js",
-    "from": "if (update.stopSequence > sequence) {",
-    "to": "if (false) {"
+    "from": "const past = update.stopSequence > sequence;",
+    "to": "const past = false;"
   },
   {
     "name": "a vehicle past the stop still shown",
@@ -728,7 +728,7 @@
   {
     "name": "a vehicle on its way counted as held",
     "file": "src/api/realtime.js",
-    "from": "  if (last.stopSequence > 0) return { delay: last.delay };\n",
+    "from": "  if (last.place > 0) return { delay: last.delay };\n",
     "to": ""
   },
   {
@@ -740,8 +740,8 @@
   {
     "name": "two vehicles: the least advanced wins",
     "file": "src/api/realtime.js",
-    "from": "return b.stopSequence - a.stopSequence;",
-    "to": "return a.stopSequence - b.stopSequence;"
+    "from": "return b.place - a.place;",
+    "to": "return a.place - b.place;"
   },
   {
     "name": "two vehicles at the same place: the first of the feed wins",
@@ -854,7 +854,7 @@
   {
     "name": "one vehicle: its last update in the feed speaks",
     "file": "src/api/realtime.js",
-    "from": "if (!last || comesFirst(update, last) < 0)",
+    "from": "if (!last || comesFirst(next, last) < 0)",
     "to": "if (true)"
   },
   {
@@ -1086,7 +1086,7 @@
     "to": "(threshold) => run.fired"
   },
   {
-    "name": "a refused event goes for a vehicle that left",
+    "name": "a vehicle that left fires the marks it jumped over",
     "file": "src/scenes/triggers.js",
     "from": "    if (departure.gone) continue;\n",
     "to": ""
@@ -1258,5 +1258,77 @@
     "file": "src/api/vehicles.js",
     "from": "alone ? (vehicle.aloneAt ?? now) : null",
     "to": "alone ? now : null"
+  },
+  {
+    "name": "the place of a vehicle is believed before its hour",
+    "file": "src/api/realtime.js",
+    "from": "due < 0 || (past",
+    "to": "(past"
+  },
+  {
+    "name": "a vehicle waits for one second more",
+    "file": "src/api/realtime.js",
+    "from": "due < 0 || (past",
+    "to": "due <= 0 || (past"
+  },
+  {
+    "name": "the hour of a departure read on our clock",
+    "file": "src/api/realtime.js",
+    "from": "const due = sinceStart - feedAge;",
+    "to": "const due = sinceStart;"
+  },
+  {
+    "name": "a feed ahead of our clock counts as written now",
+    "file": "src/api/realtime.js",
+    "from": "const feedAge = nowSeconds - (feed.timestamp ?? nowSeconds);",
+    "to": "const feedAge = Math.max(0, nowSeconds - (feed.timestamp ?? nowSeconds));"
+  },
+  {
+    "name": "a late vehicle has left once its hour is past",
+    "file": "src/api/realtime.js",
+    "from": "due - update.delay <= MAX_START_GAP_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "the bound of a late vehicle that has not left",
+    "file": "src/api/realtime.js",
+    "from": "due - update.delay <= MAX_START_GAP_SECONDS",
+    "to": "due - update.delay < MAX_START_GAP_SECONDS"
+  },
+  {
+    "name": "a vehicle just gone is late for the stops ahead of it",
+    "file": "src/api/realtime.js",
+    "from": "(past && trip.alone && due",
+    "to": "(trip.alone && due"
+  },
+  {
+    "name": "the one that waits further along the line is at the first stop",
+    "file": "src/api/realtime.js",
+    "from": "past && trip.alone && due",
+    "to": "past && due"
+  },
+  {
+    "name": "the one that takes over is at the first stop",
+    "file": "src/api/realtime.js",
+    "from": "running.length === 1 && !running[0].takesOver",
+    "to": "running.length === 1"
+  },
+  {
+    "name": "a vehicle that waits is late by its place",
+    "file": "src/api/realtime.js",
+    "from": "place: waits ? 0 : update.stopSequence",
+    "to": "place: update.stopSequence"
+  },
+  {
+    "name": "the one that takes over is not told",
+    "file": "src/api/vehicles.js",
+    "from": "updates, takesOver: true }",
+    "to": "updates }"
+  },
+  {
+    "name": "the name of the house in the logs",
+    "file": "src/devices/suggestions.js",
+    "from": "`Near the house: ",
+    "to": "`Near ${(await gladys.getHouses())[0].name}: "
   }
 ]

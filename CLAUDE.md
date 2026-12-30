@@ -148,6 +148,12 @@ day>.zip`), the size and the publication time of every archive still offered.
   At sequence 0 the delay is the time since the scheduled start and grows while
   the vehicle waits (over five hours seen); hence the bound of an hour, the same
   at every sequence so that a vehicle leaving late does not jump.
+- **The sequence of a vehicle that waits for its departure is not its place**
+  (2026-12-30): one trip in 20 is announced at 1, 10, 17 or 24 before its start,
+  for up to 43 minutes, and most of those that leave late at 1. What
+  tells it is the delay, which is then the time gone by since the scheduled start,
+  below 0 before it. `delayAt` looks at the clock and at the delay before it
+  believes a sequence.
 - **No alerts feed.** `vehicle_positions.pb` exists and is not read.
 - **Transitous**: ids are `pl-Poznań_<stop_id>`. Usage policy: open-source
   non-commercial, User-Agent with a contact, stay light: keep the caches.

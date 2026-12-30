@@ -22,6 +22,7 @@ import {
   DEAD_FEED_SECONDS,
   MAX_DELAY_SECONDS,
   MAX_REPORT_LAG_SECONDS,
+  MAX_START_GAP_SECONDS,
   MIN_DELAY_SECONDS,
 } from '../src/api/realtime.js';
 import {
@@ -161,7 +162,7 @@ test('a delay out of bounds is no delay, and the first stop is never left early'
 
 test('a vehicle at the first stop is late by the time gone by since its start', () => {
   const at = (delay, sinceStart, place = 0) =>
-    delayAt({ updates: [update(place, delay)] }, 5, sinceStart).delay;
+    delayAt({ updates: [update(place, delay)] }, 5, { sinceStart }).delay;
   // The feed is half a minute behind: the vehicle has not left yet.
   assert.equal(at(600, 630), 630);
   assert.equal(at(-20, 10), 10);
@@ -194,18 +195,16 @@ const LATE = {
     { stop: 'POGL42', sequence: 9, time: START + 20 * 60 },
   ],
 };
-/** The boards of its two stops, `seconds` after its start. */
+/** The boards of its two stops, `seconds` after its start, the feed `age` old. */
 async function lateBoards() {
   const days = [await dayOf('20261223', [LATE], ['RKAP71', 'POGL42'])];
-  return (seconds, updates) =>
-    ['RKAP71', 'POGL42'].map((id) =>
-      boardFromFeed(
-        { trips: updates ? [{ tripId: 'late', updates }] : [] },
-        { days },
-        { id, routes: [] },
-        days[0].start + START + seconds,
-      ),
+  return (seconds, updates, { age = 0, more = [] } = {}) => {
+    const now = days[0].start + START + seconds;
+    const trips = [updates, ...more].filter(Boolean).map((of) => ({ tripId: 'late', updates: of }));
+    return ['RKAP71', 'POGL42'].map((id) =>
+      boardFromFeed({ timestamp: now - age, trips }, { days }, { id, routes: [] }, now),
     );
+  };
 }
 const shown = (board) => board.map(({ minutes, realtime }) => `${realtime ? '' : '~'}${minutes}`);
 
@@ -233,9 +232,96 @@ test('a held departure starts no scene, and leaves without a jump', async () => 
   see(boards(2705, [update(0, 2680)]));
   assert.deepEqual(shown(before[1]), ['20']);
   // It moves off: gone from the first stop, the same wait at the next one.
-  see(boards(2740, [update(1, 2720)]));
+  see(boards(2740, [update(1, 2705)]));
   assert.deepEqual(before.map(shown), [[], ['19']]);
   assert.deepEqual(fired, []);
+});
+
+test('until its hour a vehicle is at the first stop, wherever the feed puts it', async () => {
+  // Seen on 2026-12-30: 16 minutes at stop 1 or 17, the delay of the first stop.
+  const boards = await lateBoards();
+  for (const place of [0, 1, 9, 10, 17]) {
+    const fired = [];
+    const followed = [new Map(), new Map()];
+    // Read every minute, the report half a minute old.
+    for (let left = 1200; left >= 0; left -= 60) {
+      const now = boards(-left, [update(place, -left - 30)], { age: 30 });
+      const minutes = left / 60;
+      // More than 15 minutes early, the feed says nothing of it.
+      const tracked = left + 30 > 900 ? '~' : '';
+      assert.deepEqual(
+        now.map(shown),
+        [[`${tracked}${minutes}`], [`${tracked}${minutes + 20}`]],
+        `stop ${place}, ${minutes} min before`,
+      );
+      now.forEach((board, i) => {
+        for (const { threshold, tracking, departure } of departureCrossings(followed[i], board)) {
+          if (tracking === 'live') fired.push([i, threshold, departure.minutes]);
+        }
+      });
+    }
+    // Each mark at its minute, at the first stop only. It is tracked from 14
+    // minutes before.
+    assert.deepEqual(
+      fired,
+      [[0, 15, 14], ...[10, 5, 3, 2, 1].map((threshold) => [0, threshold, threshold])],
+      `stop ${place}`,
+    );
+  }
+});
+
+test('the hour of a departure is the one of the feed, which is behind', async () => {
+  const boards = await lateBoards();
+  // Written 10 s before the hour, read 20 s after it: the vehicle was waiting.
+  for (const place of [0, 1, 10]) {
+    const now = boards(20, [update(place, -10)], { age: 30 });
+    assert.deepEqual(now.map(shown), [['0'], ['20']], `stop ${place}`);
+  }
+  // A minute later it is on its way.
+  assert.deepEqual(boards(90, [update(1, 0)], { age: 30 }).map(shown), [[], ['18']]);
+  // Our clock is late: the feed was written after the hour.
+  assert.deepEqual(boards(-10, [update(1, 5)], { age: -60 }).map(shown), [[], ['20']]);
+  // One that left a minute and a half early is known to be gone at the hour.
+  assert.deepEqual(boards(-1, [update(1, -90)]).map(shown), [['0'], ['20']]);
+  assert.deepEqual(boards(0, [update(1, -90)]).map(shown), [[], ['18']]);
+});
+
+test('late, a vehicle has not left while its delay is the time since its start', async () => {
+  const boards = await lateBoards();
+  // Seen on 2026-12-30, route 189: 288 s after its hour, at stop 13 with a delay
+  // of 281 s; at stop 3 two minutes later.
+  assert.deepEqual(boards(288, [update(13, 281)], { age: 7 }).map(shown), [['0'], ['20']]);
+  // At stop 1, as most of the late ones: on its way if it left since.
+  assert.deepEqual(boards(288, [update(1, 281)], { age: 7 }).map(shown), [['0'], ['19']]);
+  // The bound, on the clock of the feed.
+  const first = (delay, options) => shown(boards(630, [update(1, delay)], options)[0]);
+  assert.deepEqual(first(600 - MAX_START_GAP_SECONDS, { age: 30 }), ['0']);
+  assert.deepEqual(first(599 - MAX_START_GAP_SECONDS, { age: 30 }), []);
+  // With another vehicle on its way, it may be one that only takes over later.
+  assert.deepEqual(first(600, { age: 30, more: [[update(3, 60)]] }), []);
+  // Held ten minutes, then gone: no scene, no jump.
+  const fired = [];
+  const followed = [new Map(), new Map()];
+  const see = (...of) => {
+    const now = boards(...of);
+    now.forEach((board, i) => fired.push(...departureCrossings(followed[i], board)));
+    return now.map(shown);
+  };
+  for (let s = 30; s <= 600; s += 60) {
+    const [stop0, stop9] = see(s, [update(1, s - 35)], { age: 30 });
+    assert.deepEqual([stop0, stop9], [['0'], ['19']], `${s} s`);
+  }
+  assert.deepEqual(see(690, [update(1, 595)], { age: 30 }), [[], ['18']]);
+  assert.deepEqual(fired, []);
+});
+
+test('two vehicles that wait for the same departure are at the first stop', async () => {
+  // Seen on 2026-12-30, route 174: one of them stopped reporting.
+  const boards = await lateBoards();
+  const both = [[update(1, -626)], [update(17, -181)]];
+  for (const [one, other] of [both, both.toReversed()]) {
+    assert.deepEqual(boards(-180, one, { more: [other] }).map(shown), [['3'], ['23']]);
+  }
 });
 
 test('a vehicle over an hour late runs no trip: neither its time nor the timetable', async () => {
@@ -347,10 +433,11 @@ test('a bus that waits along the line shows nowhere behind the one that runs the
     return driven(minute);
   };
   const boards = async (minute, vehicles) => {
+    const now = days[0].start + START + minute * 60;
     restoreFetch();
     stubFetch({
       [FEED]: encodeFeed({
-        timestamp: NOW,
+        timestamp: now,
         entities: Object.entries(vehicles).map(([vehicleId, [stopSequence, delay]]) => ({
           tripUpdate: {
             trip: { tripId: '811' },
@@ -361,7 +448,6 @@ test('a bus that waits along the line shows nowhere behind the one that runs the
       }),
     });
     const feed = await getTripUpdates(config, { mono: minute * 60_000 });
-    const now = days[0].start + START + minute * 60;
     return codes.map((id) => shown(boardFromFeed(feed, { days }, { id, routes: [] }, now)));
   };
   const seen = [];
@@ -374,6 +460,15 @@ test('a bus that waits along the line shows nowhere behind the one that runs the
   for (let minute = 3; minute <= 20; minute += 1) {
     const wait = (sequence) => (minute <= sequence + 1 ? [`${sequence + 1 - minute}`] : []);
     assert.deepEqual(seen[minute], [1, 9, 16].map(wait), `minute ${minute}`);
+  }
+  // The first one gone, the other still parked, late by the time since the start:
+  // it is not at the first stop, and the stops served stay so.
+  clearRealtimeCache();
+  for (let minute = 0; minute < 14; minute += 1) {
+    await boards(minute, { relay: relayAt(minute), first: driven(minute) });
+  }
+  for (const place of [0, 1, 12]) {
+    assert.deepEqual(await boards(14, { relay: [place, 14 * 60] }), [[], [], ['16']]);
   }
   // A saved configuration forgets where they were.
   const again = (minute) => boards(minute, { relay: relayAt(minute), first: driven(minute) });
@@ -442,7 +537,12 @@ test('a night bus written on two service days is one departure', async () => {
     await dayOf('20261223', [run('eve', 27 * 3600)]),
     // Two vehicles of the same day at the same time stay two.
     await dayOf('20261224', [
-      run('twin', 3 * 3600),
+      // It left another stop at 1:50.
+      {
+        id: 'twin',
+        service: 'S',
+        calls: [{ stop: 'POGL01', sequence: 0, time: 2 * 3600 - 600 }, { time: 3 * 3600 }],
+      },
       { ...run('other', 3 * 3600), route: '7' },
       run('pair1', 4 * 3600),
       run('pair2', 4 * 3600),

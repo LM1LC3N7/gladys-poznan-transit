@@ -65,6 +65,10 @@ minutes ».
   avec un **~**. Le flux ne dit pas quelles courses sont supprimées : une heure
   avec un **~** peut être celle d’un bus ou d’un tramway **supprimé**, et elle
   descend alors jusqu’à 0 sans que rien n’arrive. Voyez **Scènes** plus bas.
+- **Avant l’heure de départ de sa course**, un bus ou un tramway est affiché à
+  l’heure prévue à tous ses arrêts : le flux le place parfois déjà plus loin sur
+  la ligne alors qu’il attend encore. S’il part un peu en avance, cette avance ne
+  se voit qu’une fois l’heure de départ passée.
 - **Un bus ou un tramway retenu à son premier arrêt** après son heure reste
   affiché : 0 minute à cet arrêt et, plus loin, l’attente comme s’il partait
   maintenant. Elle ne descend pas tant qu’il n’est pas parti.
@@ -84,16 +88,17 @@ minutes ».
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration interroge de nouveau).
 
-Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus le flux
-(HTTP 404, 410) ou ne répond pas, l’intégration le laisse tranquille une
-minute, puis 2, 4… jusqu’à 6 heures, ou plus longtemps s’il le demande
-(`Retry-After`, plafonné à 6 heures). Cette pause survit à un redémarrage de
-l’intégration. Une lecture en échec ne change rien sur les appareils ; après 3
-lectures en échec d’affilée (ou 5 minutes), ils affichent 999, une ligne vide
-et « Pas de données pour l’instant » dans le résumé, et la ligne d’état de
-l’intégration dit pourquoi, jusqu’à la prochaine bonne lecture. Le widget et
-l’action de scène le disent aussi. Un flux temps réel daté de plus de 10
-minutes est traité de la même façon : ses horaires ne sont pas affichés.
+Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus le flux (HTTP
+404, 410) ou ne répond pas, l’intégration le laisse tranquille une minute, puis
+2, 4… jusqu’à 6 heures. S’il demande lui-même une attente plus longue
+(`Retry-After`), elle est respectée, sans dépasser non plus 6 heures. Cette
+pause survit à un redémarrage de l’intégration. Une lecture en échec ne change
+rien sur les appareils ; après 3 lectures en échec d’affilée (ou 5 minutes),
+ils affichent 999, une ligne vide et « Pas de données pour l’instant » dans le
+résumé, et la ligne d’état de l’intégration dit pourquoi, jusqu’à la prochaine
+bonne lecture. Le widget et l’action de scène le disent aussi. Un flux temps
+réel daté de plus de 10 minutes est traité de la même façon : ses horaires ne
+sont pas affichés.
 
 Il n’y a pas d’état du réseau (perturbations, travaux) : Poznań ne publie aucun
 flux ouvert pour cela.
@@ -157,6 +162,13 @@ si l’heure est suivie ou seulement prévue.
   de l’intégration ou un changement de sa configuration l’oublie).
 - Une course suivie seulement quand elle est déjà proche lance la scène à ce
   moment-là, donc plus tard que le nombre de minutes choisi.
+- Un véhicule déjà parti ne lance plus rien : si son attente passe d’un coup de 6
+  minutes à « parti » entre deux lectures, la scène réglée sur 5 minutes ne part
+  pas.
+- **Ligne** : écrivez-la exactement comme dans les passages, `T7` et non `t7`,
+  `5` et non `05`, une seule par déclencheur. Gladys compare lettre pour lettre :
+  écrite autrement, la scène ne part jamais, sans message. L’action ci-dessous
+  accepte les deux écritures.
 - La scène reçoit l’arrêt, la ligne, les minutes, **Suivi en direct** (oui/non)
   et **Suivi ou prévu** (en toutes lettres).
 
@@ -178,7 +190,7 @@ le disent, **Suivant suivi en direct** le dit pour le suivant.
 | « Poznań GTFS a mal répondu ces derniers temps »             | Rien à faire : l’intégration réessaie seule, à l’heure indiquée ; les appareils affichent 999.                                  |
 | Un arrêt reste à 999                                         | Aucun passage dans les 12 prochaines heures, ou un filtre de lignes qui ne correspond à aucune ligne du poteau.                 |
 | Tous les passages portent un ~                               | Les bus et tramways de cet arrêt ne sont pas dans le flux temps réel (pas encore partis) : les heures sont celles des horaires. |
-| La scène « Passage imminent » ne part pas                    | Le véhicule n’était pas suivi en direct (**~**) : voyez **Passages pris en compte**.                                            |
+| La scène « Passage imminent » ne part pas                    | Le véhicule n’était pas suivi en direct (**~**), ou la ligne est écrite autrement que dans les passages : voyez **Scènes**.     |
 
 ### Un poteau absent de la liste
 
