@@ -66,9 +66,11 @@ function tripDescriptor(trip) {
 function tripUpdate(update, { tripLast = false } = {}) {
   const trip = bytesField(1, tripDescriptor(update.trip ?? {}));
   const stops = (update.stopTimeUpdates ?? []).flatMap((stu) => bytesField(2, stopTimeUpdate(stu)));
+  const vehicle =
+    update.vehicleId === undefined ? [] : bytesField(3, stringField(1, update.vehicleId));
   // `tripLast` puts the trip descriptor after the stop time updates: protobuf
   // does not order fields, and the decoder must not assume it does.
-  return tripLast ? [...stops, ...trip] : [...trip, ...stops];
+  return tripLast ? [...vehicle, ...stops, ...trip] : [...trip, ...stops, ...vehicle];
 }
 
 function entity(value) {

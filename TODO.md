@@ -60,6 +60,26 @@
   at 21). When the time that one gives is over by 30 s, the next vehicle speaks
   (it may be the one frozen; simulated, not seen). `TripUpdate.timestamp` could
   tell which one is frozen: not read, never checked on such a trip.
+- **The vehicle that stands still is left out** (`src/api/vehicles.js`). Seen on
+  2026-12-30 on trip `1_6294210^C` (route 811), one read a minute: bus 8006 runs it
+  to the stop 19, where bus 8054 waits, announced on the trip from the start, and
+  goes on from there. Parked, 8054 read as sequence 0, 1, 17, 0, 17 with delays of
+  902, 981, -338, -169, 1282, -43 s: a tracked bus "in 0 to 20 min" at the stops
+  already served, and 5 minutes too early at the ones ahead. The rule of the
+  review r3 (ignore the one at sequence 0 when another is on its way) was not
+  kept: it misses the sequences 1 and 17, and would hide a bus held at the first
+  stop behind the one that waits at 17.
+  - Left out once the other went on twice since it last did (once is not enough:
+    the parked one went from 0 to 1). So two or three reads at a departure, after a
+    restart and after a saved configuration.
+  - A step that changes the delay by over 5 minutes is not a drive: 5,575 steps
+    seen, 79 s at most for 99 %, over 5 minutes three times, twice for the parked
+    one.
+  - 36 reads replayed on the 3,242 poles of the archive: only the boards of that
+    trip changed.
+  - The other one gone from the feed: this one counts from the place it had
+    reached, for 10 minutes, then only once it goes on twice. A vehicle
+    missing from a read, then back, is rare (4 times in 12,620).
 - **Scenes wait for a vehicle tracked live** by default: a canceled trip counts
   down to 0 in "~". The `tracking` field ("live" or "all") is a select, not a
   checkbox: Gladys refuses a boolean in a trigger. It only compares for equality:
@@ -69,8 +89,12 @@
   `runId` (scheduled instant, route, headsign, rank among the ones alike), not
   the trip_id: a night bus written on two service days keeps it when the feed
   changes copy, and so does a run when a new archive numbers the trips anew.
-  Known while the container runs, until the configuration changes. Marked as sent
-  once Gladys accepted it; refused, it goes at the next read.
+  Known while the container runs: a restart, or a change of the configuration,
+  forgets it. An answer of Gladys that is lost (`TimeoutError` of the SDK after
+  15 s, connection cut) counts as sent. A refusal (`GladysApiError`), or a
+  connection never made ("fetch failed" caused by ECONNREFUSED, ENOTFOUND,
+  EAI_AGAIN, UND_ERR_CONNECT_TIMEOUT or any "connect" error): one more try, at the
+  next read, for the lowest mark still true, never for a vehicle that has left.
 - **A run already under a mark when it becomes tracked** fires it then, late,
   if it was seen above the mark before (even in "~"). Once tracked, its
   scheduled time counts no more.

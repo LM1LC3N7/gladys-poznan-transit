@@ -231,24 +231,38 @@ function readTripDescriptor(reader) {
   return trip;
 }
 
+/** VehicleDescriptor -> its id, or undefined. */
+function readVehicleId(reader) {
+  let id;
+  forEachField(reader, (field, wire) => {
+    if (field !== 1 || wire !== WIRE.LENGTH_DELIMITED) return false;
+    id = reader.readString();
+    return true;
+  });
+  return id;
+}
+
 /**
- * One TripUpdate: its trip and its updates (protobuf does not order fields,
- * the descriptor may come after them).
+ * One TripUpdate: its trip, its vehicle and its updates (protobuf does not
+ * order fields, the descriptors may come after them).
  */
 function readTripUpdate(reader) {
   let trip = { relationship: TRIP_SCHEDULE_RELATIONSHIP.SCHEDULED };
+  let vehicleId;
   const updates = [];
   forEachField(reader, (field, wire) => {
     if (field === 1 && wire === WIRE.LENGTH_DELIMITED) {
       trip = readTripDescriptor(reader.readMessage());
     } else if (field === 2 && wire === WIRE.LENGTH_DELIMITED) {
       updates.push(readStopTimeUpdate(reader.readMessage()));
+    } else if (field === 3 && wire === WIRE.LENGTH_DELIMITED) {
+      vehicleId = readVehicleId(reader.readMessage());
     } else {
       return false;
     }
     return true;
   });
-  return { ...trip, updates };
+  return { ...trip, ...(vehicleId && { vehicleId }), updates };
 }
 
 /** FeedEntity -> its trip update, or null. */
@@ -274,8 +288,9 @@ function readEntity(reader) {
  * @param {Uint8Array} buffer the raw protobuf payload
  * @returns {{ timestamp: number | undefined, trips: {
  *   tripId: string, routeId: string | undefined, startDate: string | undefined,
- *   relationship: number, updates: { stopSequence: number | undefined,
- *     delay: number | undefined, relationship: number }[] }[] }}
+ *   relationship: number, vehicleId?: string, updates: {
+ *     stopSequence: number | undefined, delay: number | undefined,
+ *     relationship: number }[] }[] }}
  *   the feed timestamp (POSIX seconds) and the trips
  */
 export function decodeTripUpdates(buffer) {

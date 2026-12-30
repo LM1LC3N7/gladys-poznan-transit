@@ -69,8 +69,9 @@ src/config.js                 defaults, type coercion, watch-list mini-syntax, r
 src/configLoader.js           getConfig() on `connected`, tried again until it answers
 src/api/http.js               fetch with timeout, User-Agent, pause per source (/data), bounded bodies
 src/api/stops.js              the stop table (gtfs/): search, nearby, route labels
-src/api/gtfsRealtime.js       minimal GTFS-Realtime decoder (TripUpdates: trip, sequence, delay)
+src/api/gtfsRealtime.js       minimal GTFS-Realtime decoder (TripUpdates: trip, vehicle, sequence, delay)
 src/api/realtime.js           the TripUpdates feed, its cache, the board: timetable + delays
+src/api/vehicles.js           two vehicles on a trip: the one that stands still is left out
 src/api/timetable.js          the archives of the days around now: list, download, /data, tables
 src/api/gtfsZip.js            bounded ZIP + CSV reader, whole or as a stream
 src/api/transitous.js         Transitous: directions and descriptions of a stop
@@ -124,7 +125,13 @@ day>.zip`), the size and the publication time of every archive still offered.
 - **Two entities may share a trip_id** (26 of 26 reads, then 14 of 71, on
   2026-12-30), in an order that changes between reads; often one of the two has stopped reporting.
   `delayAt` takes the most advanced vehicle that has not passed the stop, then
-  the next one once the time of the first is over.
+  the next one once the time of the first is over. **The second one may only wait
+  to take over further along the line** (route 811, same day: one bus to the 20th
+  stop, another one from there, on the trip from the start). Parked, the feed
+  gave it sequence 0, 1, 17, 0, then 17, so no sequence tells it apart; only the
+  other one going on does (`src/api/vehicles.js`, read after read). A vehicle that
+  drives has its delay changed by 79 s at most between two reads in 99 % of the
+  cases (5,575 seen); the parked one jumped by 22 minutes.
 - **No trip is ever marked CANCELED** (501 of 501 SCHEDULED, 2026-12-30): a
   canceled trip is only missing from the feed, like one not started yet: **never
   start a scene on a scheduled time by default**.

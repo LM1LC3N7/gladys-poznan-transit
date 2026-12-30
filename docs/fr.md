@@ -75,7 +75,11 @@ minutes ».
 - **Deux véhicules sur la même course** (cela arrive dans le flux) : chaque
   arrêt affiche le prochain à venir, le plus avancé sur la ligne parmi ceux qui
   ne sont pas encore passés à cet arrêt. Si son heure est dépassée (il ne
-  transmet plus sa position, par exemple), c’est le véhicule suivant.
+  transmet plus sa position, par exemple), c’est le véhicule suivant. Un véhicule
+  immobile pendant que l’autre va d’arrêt en arrêt (il attend peut-être de
+  prendre le relais plus loin sur la ligne) est écarté jusqu’à ce que l’autre
+  quitte la course. Il faut deux ou trois minutes pour le voir, avec l’intervalle
+  par défaut, après un départ ou après un redémarrage de l’intégration.
 - **Directions et descriptions des arrêts** : Transitous, un service
   communautaire gratuit, interrogé environ une fois par jour et par arrêt (un
   redémarrage de l’intégration interroge de nouveau).

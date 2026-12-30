@@ -16,7 +16,8 @@ the notes of the version's GitHub Release.
 - Next departures of every Poznań bus and tram stop pole, in real time,
   without any key or account: the time of the timetable plus the delay of the
   open GTFS-Realtime TripUpdates, read once a minute by default (30 s at
-  least). A trip the feed does not follow shows its timetable time ("~").
+  least). A trip the feed does not follow shows its timetable time ("~"). Of two
+  vehicles announced on one trip, the one that stands still is left out.
 - The timetable of the day, read at run time from the open archives (the ones
   covering the service days around now), kept in `/data`, looked for again
   every 3 hours at most.

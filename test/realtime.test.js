@@ -328,6 +328,62 @@ test('a vehicle that stopped reporting does not hide the one that comes after it
   assert.deepEqual(board(31, [update(3, 900), update(8, 0)]), []);
 });
 
+test('a bus that waits along the line shows nowhere behind the one that runs the trip', async () => {
+  // After route 811 on 2026-12-30. "first" runs the trip to its 13th stop; "relay"
+  // waits for it there, on the trip from the start, given a place that jumps.
+  const calls = [...Array(21).keys()].map((sequence) => ({
+    stop: { 1: 'RKAP71', 9: 'POGL42', 16: 'RKAP72' }[sequence] ?? 'POGL01',
+    sequence,
+    time: START + sequence * 60,
+  }));
+  const codes = ['RKAP71', 'POGL42', 'RKAP72'];
+  const days = [await dayOf('20261223', [{ id: '811', service: 'S', calls }], codes)];
+  // Every bus is a minute late, one stop a minute.
+  const driven = (minute) => [Math.max(0, minute - 1), Math.min(minute, 1) * 60];
+  const relayAt = (minute) => {
+    if (minute < 6) return [0, minute * 60];
+    if (minute < 8) return [1, minute * 60];
+    if (minute < 14) return [12, (minute - 11) * 60];
+    return driven(minute);
+  };
+  const boards = async (minute, vehicles) => {
+    restoreFetch();
+    stubFetch({
+      [FEED]: encodeFeed({
+        timestamp: NOW,
+        entities: Object.entries(vehicles).map(([vehicleId, [stopSequence, delay]]) => ({
+          tripUpdate: {
+            trip: { tripId: '811' },
+            vehicleId,
+            stopTimeUpdates: [{ stopSequence, arrival: { delay } }],
+          },
+        })),
+      }),
+    });
+    const feed = await getTripUpdates(config, { mono: minute * 60_000 });
+    const now = days[0].start + START + minute * 60;
+    return codes.map((id) => shown(boardFromFeed(feed, { days }, { id, routes: [] }, now)));
+  };
+  const seen = [];
+  for (let minute = 0; minute <= 20; minute += 1) {
+    const first = minute < 14 ? { first: driven(minute) } : {};
+    seen.push(await boards(minute, { relay: relayAt(minute), ...first }));
+  }
+  assert.deepEqual(seen[0], [['1'], ['9'], ['16']]);
+  // From its third stop on: one bus, the right one, and none once it has passed.
+  for (let minute = 3; minute <= 20; minute += 1) {
+    const wait = (sequence) => (minute <= sequence + 1 ? [`${sequence + 1 - minute}`] : []);
+    assert.deepEqual(seen[minute], [1, 9, 16].map(wait), `minute ${minute}`);
+  }
+  // A saved configuration forgets where they were.
+  const again = (minute) => boards(minute, { relay: relayAt(minute), first: driven(minute) });
+  clearRealtimeCache();
+  for (let minute = 0; minute <= 3; minute += 1) await again(minute);
+  assert.deepEqual((await again(4))[0], []);
+  clearRealtimeCache();
+  assert.deepEqual((await again(5))[0], ['1']);
+});
+
 test('a night bus of two service days stays one run when the feed changes copy', async () => {
   const start = serviceDayStart('20261224');
   const days = [
@@ -465,10 +521,15 @@ test('the board looks 12 hours ahead, and 30 seconds back', async () => {
       run('beyond', 18 * 3600 + 1),
     ]),
   ];
-  assert.deepEqual(minutesOf(boardFromFeed({ trips: [] }, { days }, stop71, start + 6 * 3600)), [
+  const board = boardFromFeed({ trips: [] }, { days }, stop71, start + 6 * 3600);
+  assert.deepEqual(minutesOf(board), [
     ['20261223_leaving', 0],
     ['20261223_last', 720],
   ]);
+  // Its time is over, for the scenes: from the second after it.
+  const goneAfter = (seconds) =>
+    boardFromFeed({ trips: [] }, { days }, stop71, start + 18 * 3600 + seconds)[0].gone;
+  assert.deepEqual([-1, 0, 1, 30].map(goneAfter), [false, false, true, true]);
 });
 
 // --- The clocks change --------------------------------------------------------

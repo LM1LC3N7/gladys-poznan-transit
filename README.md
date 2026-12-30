@@ -58,7 +58,9 @@ Requires Gladys **5.3.0** or later.
   vehicle still at its first stop leaves "now" at the earliest; over an hour
   late, it is taken off: almost always a vehicle that does not run the trip. With
   two vehicles on one trip, a stop takes the most advanced of those that have not
-  passed it, then the next one once the time of the first is over.
+  passed it, then the next one once the time of the first is over; the one that
+  stands still while the other goes on is left out until the other leaves the trip
+  (`src/api/vehicles.js`).
 - **Scenes** (`src/scenes/triggers.js`): the trigger only counts the vehicles
   tracked live, unless the scene asks for the scheduled ones ("~") too, and the
   scenes are told which one it is. A run fires once per number of minutes.

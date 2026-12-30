@@ -950,14 +950,14 @@
   {
     "name": "scheduled then tracked fires twice",
     "file": "src/scenes/triggers.js",
-    "from": "const mark = `${tracking}:${threshold}`;",
-    "to": "const mark = `${tracking}:${threshold}:${departure.realtime}`;"
+    "from": "        const mark = markOf(tracking, threshold);",
+    "to": "        const mark = `${tracking}:${threshold}:${departure.realtime}`;"
   },
   {
     "name": "one mark for both kinds of scenes",
     "file": "src/scenes/triggers.js",
-    "from": "const mark = `${tracking}:${threshold}`;",
-    "to": "const mark = `${threshold}`;"
+    "from": "const markOf = (tracking, threshold) => `${tracking}:${threshold}`;",
+    "to": "const markOf = (tracking, threshold) => `${threshold}`;"
   },
   {
     "name": "a run that appears near fires",
@@ -978,22 +978,22 @@
     "to": "    run.seenAt ??= now;\n"
   },
   {
-    "name": "an event refused by Gladys is lost",
+    "name": "an event Gladys did not take is lost",
     "file": "src/scenes/triggers.js",
-    "from": "      undo();\n",
+    "from": "      if (wasNotTaken(err)) refused?.();\n",
     "to": ""
   },
   {
     "name": "an outage compares across the hole",
     "file": "src/scenes/triggers.js",
-    "from": "  for (const run of followedRuns.get(key)?.values() ?? []) run.above.clear();\n",
+    "from": "    run.above.clear();\n",
     "to": ""
   },
   {
     "name": "an outage forgets what was sent",
     "file": "src/scenes/triggers.js",
-    "from": "?.values() ?? []) run.above.clear();",
-    "to": "?.values() ?? []) followedRuns.delete(key);"
+    "from": "    run.above.clear();\n",
+    "to": "    followedRuns.delete(key);\n"
   },
   {
     "name": "the scene is told that a scheduled time is tracked",
@@ -1024,5 +1024,239 @@
     "file": "src/scenes/triggers.js",
     "from": "timing: label[language]",
     "to": "timing: label.en"
+  },
+  {
+    "name": "an event whose answer was lost is sent again",
+    "file": "src/scenes/triggers.js",
+    "from": "if (wasNotTaken(err)) refused?.();",
+    "to": "refused?.();"
+  },
+  {
+    "name": "a refusal of Gladys counts as sent",
+    "file": "src/scenes/triggers.js",
+    "from": "  if (err instanceof GladysApiError) return true;\n",
+    "to": ""
+  },
+  {
+    "name": "a connection never made counts as sent",
+    "file": "src/scenes/triggers.js",
+    "from": "NOT_CONNECTED.has(cause?.code) || cause?.syscall === 'connect'",
+    "to": "false"
+  },
+  {
+    "name": "no route to Gladys counts as sent",
+    "file": "src/scenes/triggers.js",
+    "from": " || cause?.syscall === 'connect'",
+    "to": ""
+  },
+  {
+    "name": "only the connect errors with a syscall are told apart",
+    "file": "src/scenes/triggers.js",
+    "from": "NOT_CONNECTED.has(cause?.code) || ",
+    "to": ""
+  },
+  {
+    "name": "the errors of several addresses are not read",
+    "file": "src/scenes/triggers.js",
+    "from": ", ...(err?.cause?.errors ?? [])",
+    "to": ""
+  },
+  {
+    "name": "a refused event is tried without end",
+    "file": "src/scenes/triggers.js",
+    "from": "crossings.push({ departure, threshold: lowest, tracking });",
+    "to": "crossings.push({\n          departure,\n          threshold: lowest,\n          tracking,\n          refused: () => run.refused.add(markOf(tracking, lowest)),\n        });"
+  },
+  {
+    "name": "a refused event waits for a later read",
+    "file": "src/scenes/triggers.js",
+    "from": "    refused.set(id, run.refused);\n    run.refused = new Set();\n",
+    "to": "    refused.set(id, run.refused);\n"
+  },
+  {
+    "name": "a refused mark goes after a lower one",
+    "file": "src/scenes/triggers.js",
+    "from": "departure.minutes <= threshold && run.fired.has(markOf(tracking, threshold))",
+    "to": "refused.get(departure.runId)?.has(markOf(tracking, threshold))"
+  },
+  {
+    "name": "a refused mark goes when it is not true any more",
+    "file": "src/scenes/triggers.js",
+    "from": "(threshold) => departure.minutes <= threshold && run.fired",
+    "to": "(threshold) => run.fired"
+  },
+  {
+    "name": "a refused event goes for a vehicle that left",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.gone) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a refused event goes after an outage",
+    "file": "src/scenes/triggers.js",
+    "from": "    run.refused.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "the vehicle that waits along the line is shown",
+    "file": "src/api/realtime.js",
+    "from": "trips: runningVehicles(followedVehicles, trips, mono),",
+    "to": "trips,"
+  },
+  {
+    "name": "a saved configuration keeps where the vehicles were",
+    "file": "src/api/realtime.js",
+    "from": "  followedVehicles.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "the vehicle of a trip is not read",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "    } else if (field === 3 && wire === WIRE.LENGTH_DELIMITED) {\n      vehicleId = readVehicleId(reader.readMessage());\n",
+    "to": ""
+  },
+  {
+    "name": "a departure whose time is over is not said to be",
+    "file": "src/api/realtime.js",
+    "from": "      gone: time < nowSeconds,\n",
+    "to": ""
+  },
+  {
+    "name": "a departure is said to be over at its time",
+    "file": "src/api/realtime.js",
+    "from": "gone: time < nowSeconds",
+    "to": "gone: time <= nowSeconds"
+  },
+  {
+    "name": "one step of the other is enough to be left out",
+    "file": "src/api/vehicles.js",
+    "from": "other.moves[1] > (moves[0] ?? since)",
+    "to": "other.moves[0] > (moves[0] ?? since)"
+  },
+  {
+    "name": "steps from before it was seen leave a vehicle out",
+    "file": "src/api/vehicles.js",
+    "from": "(moves[0] ?? since)",
+    "to": "(moves[0] ?? 0)"
+  },
+  {
+    "name": "two vehicles that both go on: one is left out",
+    "file": "src/api/vehicles.js",
+    "from": "other.moves[1] > (moves[0] ?? since)",
+    "to": "other.moves[1] > (moves[1] ?? since)"
+  },
+  {
+    "name": "a vehicle left out never comes back",
+    "file": "src/api/vehicles.js",
+    "from": "      if (moves[1] > outrunAt) vehicle.outrunAt = null;\n",
+    "to": ""
+  },
+  {
+    "name": "a vehicle left out comes back after one step",
+    "file": "src/api/vehicles.js",
+    "from": "if (moves[1] > outrunAt)",
+    "to": "if (moves[0] > outrunAt)"
+  },
+  {
+    "name": "a jump along the line is a drive",
+    "file": "src/api/vehicles.js",
+    "from": " && Math.abs(delay - before.delay) <= MAX_DELAY_CHANGE_SECONDS",
+    "to": ""
+  },
+  {
+    "name": "a jump back in delay is a drive",
+    "file": "src/api/vehicles.js",
+    "from": "Math.abs(delay - before.delay)",
+    "to": "(delay - before.delay)"
+  },
+  {
+    "name": "the bound of a jump",
+    "file": "src/api/vehicles.js",
+    "from": "<= MAX_DELAY_CHANGE_SECONDS",
+    "to": "< MAX_DELAY_CHANGE_SECONDS"
+  },
+  {
+    "name": "steps back and forth add up",
+    "file": "src/api/vehicles.js",
+    "from": "const known = sequence < before?.sequence ? undefined : before;",
+    "to": "const known = before;"
+  },
+  {
+    "name": "a vehicle that goes back is not left out any more",
+    "file": "src/api/vehicles.js",
+    "from": "outrunAt: before?.outrunAt ?? null",
+    "to": "outrunAt: known?.outrunAt ?? null"
+  },
+  {
+    "name": "the one that waits never takes over",
+    "file": "src/api/vehicles.js",
+    "from": "if (!alone || now - vehicle.aloneAt > TAKE_OVER_MS) return [];",
+    "to": "return [];"
+  },
+  {
+    "name": "the one that waits is shown while the other is there",
+    "file": "src/api/vehicles.js",
+    "from": "if (!alone || now",
+    "to": "if (now"
+  },
+  {
+    "name": "the one that waits takes over without end",
+    "file": "src/api/vehicles.js",
+    "from": " || now - vehicle.aloneAt > TAKE_OVER_MS",
+    "to": ""
+  },
+  {
+    "name": "the bound of the take-over",
+    "file": "src/api/vehicles.js",
+    "from": "now - vehicle.aloneAt > TAKE_OVER_MS",
+    "to": "now - vehicle.aloneAt >= TAKE_OVER_MS"
+  },
+  {
+    "name": "the one that takes over is shown at the stops served",
+    "file": "src/api/vehicles.js",
+    "from": "Math.max(update.stopSequence, ...reached)",
+    "to": "update.stopSequence"
+  },
+  {
+    "name": "the vehicles are never forgotten",
+    "file": "src/api/vehicles.js",
+    "from": "now - seenAt > FORGET_VEHICLE_MS",
+    "to": "false"
+  },
+  {
+    "name": "the bound of the oblivion",
+    "file": "src/api/vehicles.js",
+    "from": "now - seenAt > FORGET_VEHICLE_MS",
+    "to": "now - seenAt >= FORGET_VEHICLE_MS"
+  },
+  {
+    "name": "the trips are never forgotten",
+    "file": "src/api/vehicles.js",
+    "from": "    if (vehicles.size === 0) followed.delete(key);\n",
+    "to": ""
+  },
+  {
+    "name": "the day of the trip is ignored",
+    "file": "src/api/vehicles.js",
+    "from": "`${startDate ?? ''} ${tripId}`",
+    "to": "tripId"
+  },
+  {
+    "name": "a vehicle without a name is followed",
+    "file": "src/api/vehicles.js",
+    "from": "    if (!trip.vehicleId) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "the wait to take over is not counted afresh",
+    "file": "src/api/vehicles.js",
+    "from": "alone ? (vehicle.aloneAt ?? now) : null",
+    "to": "(vehicle.aloneAt ?? now)"
+  },
+  {
+    "name": "the wait to take over never ends",
+    "file": "src/api/vehicles.js",
+    "from": "alone ? (vehicle.aloneAt ?? now) : null",
+    "to": "alone ? now : null"
   }
 ]

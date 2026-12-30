@@ -4,6 +4,8 @@
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { GladysApiError, GladysIntegration } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 import { useTimetable, world } from './helpers/fixtures.js';
@@ -131,27 +133,188 @@ test('a run not listed for three hours is forgotten, not before', () => {
   assert.deepEqual([...known.keys()], ['C', 'B']);
 });
 
-test('an event Gladys refused is sent at the next read; an outage repeats nothing', async () => {
-  const gladys = createFakeGladys();
-  const publish = (minutes) =>
-    publishSceneEvents(gladys, blueprint, 'Stop', [tram('A', minutes)], 'fr');
-  const accept = gladys.publishSceneEvent;
-  await publish(6);
-  gladys.publishSceneEvent = async () => {
-    throw new Error('HTTP 503');
-  };
-  await publish(5);
-  gladys.publishSceneEvent = accept;
-  await publish(4);
-  assert.deepEqual(sent(gladys), ['live:5', 'all:5']);
+const failed = (cause) => new TypeError('fetch failed', { cause });
+const coded = (code, syscall) => Object.assign(new Error(code), { code, syscall });
+/** What `publishSceneEvent` throws when Gladys may have the event. */
+const LOST = {
+  timeout: new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+  cut: failed(coded('ECONNRESET', 'read')),
+  closed: failed(coded('UND_ERR_SOCKET')),
+  terminated: new TypeError('terminated', { cause: coded('UND_ERR_SOCKET') }),
+};
+/** What it throws when Gladys does not have it. */
+const NOT_TAKEN = {
+  refused: new GladysApiError(503, 'SERVER_ERROR', 'busy'),
+  limited: new GladysApiError(429, 'TOO_MANY_REQUESTS', 'busy'),
+  unreached: failed(coded('ECONNREFUSED', 'connect')),
+  unrouted: failed(coded('EHOSTUNREACH', 'connect')),
+  unnamed: failed(coded('ENOTFOUND', 'getaddrinfo')),
+  unresolved: failed(coded('EAI_AGAIN', 'getaddrinfo')),
+  silent: failed(coded('UND_ERR_CONNECT_TIMEOUT')),
+  addresses: failed(new AggregateError([coded('ETIMEDOUT', 'connect')])),
+  names: failed(Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' })),
+};
 
-  // An outage: nothing is compared across the hole, nothing sent twice.
+const ANSWERS = { ...LOST, ...NOT_TAKEN };
+
+/**
+ * A stop read again and again: `read(minutes, answer)` gives the marks that left
+ * for Gladys, taken or not, for the scenes of the tracked vehicles. `only`: the
+ * mark that gets this answer, the others are taken.
+ */
+function attempts() {
+  clearSceneMemory();
+  const gladys = createFakeGladys();
+  return async (minutes, answer = null, { only, ...more } = {}) => {
+    const left = [];
+    gladys.publishSceneEvent = async (key, data) => {
+      const threshold = Number(data.threshold);
+      if (data.tracking === 'live') left.push(threshold);
+      if (answer && (only ?? threshold) === threshold) throw ANSWERS[answer];
+    };
+    const board = minutes === null ? [] : [{ ...tram('A', minutes), ...more }];
+    await publishSceneEvents(gladys, blueprint, 'Stop', board, 'fr');
+    return left;
+  };
+}
+
+test('an event whose answer is lost counts as sent: never the same scene twice', async () => {
+  for (const lost of Object.keys(LOST)) {
+    const read = attempts();
+    await read(12);
+    assert.deepEqual(await read(5, lost), [5, 10], lost);
+    assert.deepEqual(await read(4, lost), [], lost);
+    assert.deepEqual(await read(3, lost), [3], lost);
+    assert.deepEqual(await read(2), [2], lost);
+    assert.deepEqual(await read(1), [1], lost);
+  }
+});
+
+test('an event Gladys did not take is tried once more, the lowest mark only', async () => {
+  for (const refusal of Object.keys(NOT_TAKEN)) {
+    let read = attempts();
+    await read(12);
+    assert.deepEqual(await read(5, refusal), [5, 10], refusal);
+    assert.deepEqual(await read(4), [5], `${refusal}: "10" is not said any more`);
+    assert.deepEqual(await read(4), [], `${refusal}: taken`);
+    // Refused again: not a third time.
+    read = attempts();
+    await read(12);
+    await read(5, refusal);
+    assert.deepEqual(await read(4, refusal), [5], refusal);
+    assert.deepEqual(await read(4), [], `${refusal}: not a third time`);
+  }
+});
+
+test('a refused mark is dropped for a lower one, or when it is not true any more', async () => {
+  let read = attempts();
+  await read(12);
+  assert.deepEqual(await read(9, 'refused'), [10]);
+  assert.deepEqual(await read(0), [1, 2, 3, 5], 'without "10"');
+  assert.deepEqual(await read(0), []);
+  // Crossed together, the lower one was taken: the higher one is over.
+  read = attempts();
+  await read(12);
+  assert.deepEqual(await read(4, 'refused', { only: 10 }), [5, 10]);
+  assert.deepEqual(await read(4), []);
+  // The delay grew: not true at the next read, not tried later either.
+  read = attempts();
+  await read(12);
+  await read(9, 'refused');
+  assert.deepEqual(await read(11), []);
+  assert.deepEqual(await read(9), []);
+});
+
+test('no late event for a vehicle that left, nor after a read without it', async () => {
+  const refusedAtOne = async () => {
+    const read = attempts();
+    await read(2);
+    assert.deepEqual(await read(1, 'refused'), [1]);
+    return read;
+  };
+  let read = await refusedAtOne();
+  assert.deepEqual(await read(0, null, { gone: false }), [1]);
+  read = await refusedAtOne();
+  assert.deepEqual(await read(0, null, { gone: true }), []);
+  assert.deepEqual(await read(0), []);
+  read = await refusedAtOne();
+  assert.deepEqual(await read(null), []);
+  assert.deepEqual(await read(0), []);
+  read = await refusedAtOne();
   forgetSceneReading(blueprint.key);
-  await publish(3);
-  assert.deepEqual(sent(gladys), ['live:5', 'all:5']);
-  await publish(6);
-  await publish(3);
-  assert.deepEqual(sent(gladys), ['live:5', 'all:5', 'live:3', 'all:3']);
+  assert.deepEqual(await read(0), []);
+});
+
+test('each kind of scene has its own second try', async () => {
+  const gladys = createFakeGladys();
+  const accept = gladys.publishSceneEvent;
+  const read = async (minutes, refusedKind) => {
+    const before = gladys.sceneEvents.length;
+    gladys.publishSceneEvent = async (key, data) => {
+      if (data.tracking === refusedKind) throw ANSWERS.refused;
+      await accept.call(gladys, key, data);
+    };
+    await publishSceneEvents(gladys, blueprint, 'Stop', [tram('A', minutes)], 'fr');
+    return sent(gladys).slice(before);
+  };
+  await read(6);
+  assert.deepEqual(await read(5, 'all'), ['live:5']);
+  assert.deepEqual(await read(4), ['all:5']);
+  assert.deepEqual(await read(3, 'live'), ['all:3']);
+  assert.deepEqual(await read(3), ['live:3']);
+});
+
+test('the errors of the SDK itself: refusal, answer lost, connection never made', async (t) => {
+  let answer;
+  const server = createServer((request, response) => {
+    request.resume();
+    request.on('end', () => answer(request, response));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const close = () => new Promise((resolve) => server.close(resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    return server.listening ? close() : undefined;
+  });
+  const hostApiUrl = `http://127.0.0.1:${server.address().port}`;
+  /** The tries of a read above "5", of the one that crosses it, of the next. */
+  const threeReads = async (requestTimeout) => {
+    clearSceneMemory();
+    const client = new GladysIntegration({ hostApiUrl, token: 't', selector: 's', requestTimeout });
+    const gladys = createFakeGladys();
+    const counts = [];
+    let tries = 0;
+    gladys.publishSceneEvent = (key, data) => {
+      if (data.tracking !== 'live') return Promise.resolve();
+      tries += 1;
+      return client.publishSceneEvent(key, data);
+    };
+    for (const minutes of [6, 5, 4]) {
+      tries = 0;
+      await publishSceneEvents(gladys, blueprint, 'Stop', [tram('A', minutes)], 'fr');
+      counts.push(tries);
+    }
+    return counts;
+  };
+  answer = (request, response) => response.writeHead(503).end('busy');
+  assert.deepEqual(await threeReads(10_000), [0, 1, 1], 'refused');
+  answer = (request) => request.socket.destroy();
+  assert.deepEqual(await threeReads(10_000), [0, 1, 0], 'connection cut');
+  answer = () => {};
+  assert.deepEqual(await threeReads(200), [0, 1, 0], 'no answer in time');
+  server.closeAllConnections();
+  await close();
+  assert.deepEqual(await threeReads(10_000), [0, 1, 1], 'nobody listens');
+});
+
+test('an outage compares nothing across the hole, and repeats nothing', async () => {
+  const read = follower();
+  await read(tram('A', 6));
+  assert.deepEqual(await read(tram('A', 5)), ['live:5', 'all:5']);
+  forgetSceneReading(blueprint.key);
+  assert.deepEqual(await read(tram('A', 3)), []);
+  await read(tram('A', 6));
+  assert.deepEqual(await read(tram('A', 3)), ['live:3', 'all:3']);
 });
 
 test('the scene is told whether the time is tracked or scheduled, in its language', async () => {

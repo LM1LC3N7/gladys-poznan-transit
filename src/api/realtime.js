@@ -38,6 +38,7 @@ import { NETWORK } from '../network.js';
 import { normalizeRoute } from './stops.js';
 import { tidyHeadsign } from './transitous.js';
 import { HORIZON_SECONDS, MISSING_MESSAGE, noteFeedTrips, timetableFor } from './timetable.js';
+import { runningVehicles } from './vehicles.js';
 
 const logger = createLogger({ name: 'realtime' });
 
@@ -269,6 +270,8 @@ let feedCache = null;
 /** @type {{ apiKey: string, promise: Promise<object> } | null} */
 let feedInFlight = null;
 let staleFeedReported = false;
+/** Where the vehicles were in the last reads, by trip (`runningVehicles`). */
+const followedVehicles = new Map();
 
 /**
  * Every stop the integration polls: the typed ones, but also the suggested
@@ -289,6 +292,7 @@ export function clearRealtimeCache() {
   feedCache = null;
   feedInFlight = null;
   staleFeedReported = false;
+  followedVehicles.clear();
   polledStops = [];
 }
 
@@ -305,7 +309,12 @@ async function readTripUpdates(config, mono) {
   if (buffer.length === 0) throw new GtfsRealtimeDecodeError('empty feed');
   const { timestamp, trips } = decodeTripUpdates(buffer);
   logger.debug(`TripUpdates: ${buffer.length} bytes, ${trips.length} trip(s)`);
-  return { mono, apiKey: config.api_key, timestamp, trips };
+  return {
+    mono,
+    apiKey: config.api_key,
+    timestamp,
+    trips: runningVehicles(followedVehicles, trips, mono),
+  };
 }
 
 /**
@@ -388,7 +397,9 @@ const isStray = ({ delay }) => Number.isInteger(delay) && delay > MAX_DELAY_SECO
  * What the feed says of a trip, or null. Two vehicles may be announced on one
  * trip (seen in many reads, 2026-12), in an order that changes from one
  * read to the next: their updates are put together, and `delayAt` picks among
- * them by their place on the line, never by their place in the feed.
+ * them by their place on the line, never by their place in the feed. The one
+ * that stands still while the other runs the trip is already left out
+ * (`runningVehicles`).
  * @param {ReturnType<typeof decodeTripUpdates>['trips']} vehicles
  */
 function runOf(vehicles) {
@@ -483,7 +494,8 @@ function wordOf(last, sequence, sinceStart) {
  * @param {number} nowSeconds POSIX time
  * @returns {{ route: string, headsign: string, tripId: string, runId: string,
  *   directionId: number | undefined, time: number, minutes: number,
- *   delaySeconds: number | undefined, realtime: boolean }[]}
+ *   delaySeconds: number | undefined, realtime: boolean, gone: boolean }[]}
+ *   `gone`: its time is over, it stays on the board for a few seconds more
  */
 export function boardFromFeed(feed, timetable, stop, nowSeconds) {
   /** Every vehicle of a trip, by trip_id. */
@@ -545,6 +557,7 @@ export function boardFromFeed(feed, timetable, stop, nowSeconds) {
       minutes: Math.max(0, Math.floor((time - nowSeconds) / 60)),
       delaySeconds: word?.delay,
       realtime: word !== null,
+      gone: time < nowSeconds,
     });
   }
   return departures.sort((a, b) => a.time - b.time);

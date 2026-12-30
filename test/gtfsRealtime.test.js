@@ -22,6 +22,7 @@ test('decodes the header time, and each trip with the delay of its updates', () 
         id: 'a',
         tripUpdate: {
           trip: { tripId: '1_5756094^Y+', routeId: '5', directionId: 1, startDate: '20261010' },
+          vehicleId: '436',
           stopTimeUpdates: [
             { stopSequence: 3, stopId: '1769', arrival: { time: NOW + 300, delay: 60 } },
             { stopSequence: 4, arrival: { delay: 90 }, departure: { delay: 120 } },
@@ -47,6 +48,7 @@ test('decodes the header time, and each trip with the delay of its updates', () 
         routeId: '5',
         startDate: '20261010',
         relationship: TRIP_SCHEDULE_RELATIONSHIP.SCHEDULED,
+        vehicleId: '436',
         updates: [
           { stopSequence: 3, delay: 60, relationship: SCHEDULED },
           // The departure is what a rider waits for: its delay wins.
@@ -98,6 +100,7 @@ test('pairs the trip with its updates when the trip comes last on the wire', () 
         tripLast: true,
         tripUpdate: {
           trip: { tripId: 'T9', routeId: '219', scheduleRelationship: 3 },
+          vehicleId: '8054',
           stopTimeUpdates: [{ stopSequence: 2, arrival: { delay: 30 } }],
         },
       },
@@ -106,6 +109,7 @@ test('pairs the trip with its updates when the trip comes last on the wire', () 
   const [trip] = decodeTripUpdates(feed).trips;
   assert.equal(trip.tripId, 'T9');
   assert.equal(trip.relationship, TRIP_SCHEDULE_RELATIONSHIP.CANCELED);
+  assert.equal(trip.vehicleId, '8054');
   assert.equal(trip.updates.length, 1);
 });
 

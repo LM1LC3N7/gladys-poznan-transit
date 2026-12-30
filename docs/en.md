@@ -70,7 +70,11 @@ are grey: "~12 min" means "scheduled in 12 minutes".
 - **Two vehicles on the same trip** (it happens in the feed): each stop shows
   the next one to come, the one furthest along the line that has not passed
   that stop yet. If its time is past (it no longer reports its position, for
-  example), it is the next vehicle.
+  example), it is the next vehicle. A vehicle that stands still while the other
+  one goes from stop to stop (it may be waiting to take over further along the
+  line) is left out until the other one leaves the trip. It takes two or three
+  minutes to see that, at the default interval, after a departure or after a
+  restart of the integration.
 - **Directions and stop descriptions**: Transitous, a free community service,
   asked about once a day per stop (a restart of the integration asks again).
 
