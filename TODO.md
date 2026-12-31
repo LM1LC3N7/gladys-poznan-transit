@@ -157,3 +157,7 @@
   missing from it is refused with a message (docs, "A stop pole that is not in
   the list").
 - Mutants: run `node scripts/mutants.mjs` again after a change of a guard.
+
+## Next patch
+
+Next patch: when a relief vehicle is announced only as the first one finishes, the stops already served come back as live until it leaves (src/api/realtime.js:420, src/api/vehicles.js:84); set takesOver when another vehicle of the trip has already moved on; seen in simulation only
