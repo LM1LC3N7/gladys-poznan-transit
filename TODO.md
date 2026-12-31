@@ -166,3 +166,5 @@
 ## Next patch
 
 Next patch: when a relief vehicle is announced only as the first one finishes, the stops already served come back as live until it leaves (src/api/realtime.js:420, src/api/vehicles.js:84); set takesOver when another vehicle of the trip has already moved on; seen in simulation only
+
+Next patch: say in the docs (EN, FR) that after an outage a threshold may start late, and advise {{minutes}} in the message
