@@ -18,6 +18,11 @@ the notes of the version's GitHub Release.
   departure times of your devices come from the real time and do not change; the number of requests does
   not either.
 
+### Security
+
+- `ws` 8.23.4 in the lock (GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525, denial of service;
+  dependency of the integration SDK).
+
 ## [0.1.1] - 2026-12-31
 
 ### Added
