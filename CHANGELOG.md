@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
 ### Added
 
 - First version, derived from gladys-krakow-transit.
@@ -37,3 +39,6 @@ the notes of the version's GitHub Release.
   answer (1 minute doubling up to 6 hours, `Retry-After` kept), saved in
   `/data`; bounded response bodies; a feed older than 10 minutes, empty or
   unreadable is said as such, never as "no departure".
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-poznan-transit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-poznan-transit/releases/tag/v0.1.1

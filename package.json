@@ -1,6 +1,6 @@
 {
   "name": "gladys-poznan-transit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for public transport in Poznań (Poland): next bus and tram departures in real time, from the open GTFS and GTFS-Realtime data. Unofficial.",
   "type": "module",
