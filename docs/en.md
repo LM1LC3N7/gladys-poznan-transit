@@ -82,16 +82,16 @@ are grey: "~12 min" means "scheduled in 12 minutes".
 - **Directions and stop descriptions**: Transitous, a free community service,
   asked about once a day per stop (a restart of the integration asks again).
 
-When a server is overloaded (HTTP 429, 5xx), no longer publishes the feed
-(HTTP 404, 410) or does not answer, the integration leaves it alone for a
-minute, then 2, 4… up to 6 hours. When the server itself asks for a longer wait
-(`Retry-After`), it gets it, up to 6 hours as well. This pause survives a restart
-of the integration. One failed read changes nothing on the devices; after 3 failed
-reads in a row (or 5 minutes), they show 999, an empty line and “No data right
-now” in the summary, and the status line of the integration says why, until
-the next good read. The widget and the scene action say it too. A real-time
-feed whose date is more than 10 minutes old is treated the same way: its times
-are not shown.
+When a server is overloaded (HTTP 429, 5xx), no longer publishes the feed (HTTP
+404, 410) or does not answer, the integration leaves it alone for a minute, then
+2, 4… up to 6 hours. When the server itself asks for a longer wait
+(`Retry-After`), it gets it, up to 6 hours as well. This pause survives a
+restart of the integration. One failed read changes nothing on the devices;
+after about 3 minutes of failures (3 failed reads in a row at least), they show
+999, an empty line and “No data right now” in the summary, and the status line
+of the integration says why, until the next good read. The widget and the scene
+action say it too. A real-time feed whose date is more than 10 minutes old is
+treated the same way: its times are not shown.
 
 There is no network status (disruptions, works): Poznań publishes no open feed
 for it.

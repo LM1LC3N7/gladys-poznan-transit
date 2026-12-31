@@ -32,7 +32,7 @@ import { createStopBlueprint, DEVICE_TYPE as STOP_TYPE } from './stop.js';
 import { dueForRead, forgetRead, readFailed } from './pollSchedule.js';
 import { recordReading } from './readings.js';
 import { changedStates, forgetDeviceStates } from './stateCache.js';
-import { publishDeviceStates } from './publish.js';
+import { publishDeviceStates, PublishError } from './publish.js';
 import { recordReadFailure, recordReadSuccess } from './outage.js';
 import { RealtimeApiError, setPolledStops } from '../api/realtime.js';
 import { searchStops } from '../api/stops.js';
@@ -147,7 +147,9 @@ export async function pollDevice(gladys, device, config) {
     reading = await blueprint.onPoll(gladys, config);
   } catch (err) {
     readFailed(blueprint.key, intervalMs);
-    await publishOutage(gladys, blueprint, config, err);
+    // Gladys refused the states of a good read: the source is not down.
+    if (err instanceof PublishError) recordReadSuccess(blueprint.key);
+    else await publishOutage(gladys, blueprint, config, err);
     throw err;
   }
   recordReadSuccess(blueprint.key);
@@ -157,10 +159,12 @@ export async function pollDevice(gladys, device, config) {
 }
 
 /**
- * Count a failed read and, when it starts an outage (src/devices/outage.js),
- * publish the "unknown" states of the device once: the last countdown must not stay on screen as if it were current. The scene memory of
- * the device is dropped too, so no event compares a reading from before the
- * hole with one after it. Never throws: the caller rethrows the read error.
+ * Count a failed read and, once the device is in outage (src/devices/outage.js),
+ * publish its "unknown" states: the last countdown must not stay on screen as if it
+ * were current. Every failed read of the outage says it again, for a Gladys that
+ * missed them or another cause; the state cache keeps the unchanged ones. A long
+ * outage drops the approaches a stop was following, so a bus is not announced minutes
+ * late. Never throws: the caller rethrows the read error.
  *
  * @param {object} gladys
  * @param {object} blueprint
@@ -168,10 +172,12 @@ export async function pollDevice(gladys, device, config) {
  * @param {Error} err
  */
 async function publishOutage(gladys, blueprint, config, err) {
-  const { entered } = recordReadFailure(blueprint.key, err);
-  if (!entered) return;
-  logger.warn(`${blueprint.key}: no good read for a while, its values are published as unknown`);
-  forgetSceneReading(blueprint.key);
+  const { entered, inOutage, long } = recordReadFailure(blueprint.key, err);
+  if (!inOutage) return;
+  if (entered) {
+    logger.warn(`${blueprint.key}: no good read for a while, its values are published as unknown`);
+  }
+  if (long) forgetSceneReading(blueprint.key);
   if (typeof blueprint.outageStates !== 'function') return;
   try {
     const updates = changedStates(blueprint.outageStates(gladys, config, err));

@@ -2,6 +2,11 @@
 
 ## Decisions
 
+- **Outage** (2026-12-31, from gladys-edmonton-transit): 3 failed reads in a row
+  and 170 s since the first; the approaches are forgotten after 5 min of
+  failures. The pauses of `src/api/http.js` (1, 2, 4… min after a 429 or a 5xx)
+  make a failure of 4 min last about 7 min here: some thresholds are still lost
+  then.
 - **Version 0.1.0** set by hand in package.json, the lock, the manifest and
   `docker_image` (first release; the Release workflow takes over after). No
   test pins it. SDK `^0.16.1`.

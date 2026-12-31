@@ -93,12 +93,12 @@ Quand un serveur est surchargé (HTTP 429, 5xx), ne publie plus le flux (HTTP
 2, 4… jusqu’à 6 heures. S’il demande lui-même une attente plus longue
 (`Retry-After`), elle est respectée, sans dépasser non plus 6 heures. Cette
 pause survit à un redémarrage de l’intégration. Une lecture en échec ne change
-rien sur les appareils ; après 3 lectures en échec d’affilée (ou 5 minutes),
-ils affichent 999, une ligne vide et « Pas de données pour l’instant » dans le
-résumé, et la ligne d’état de l’intégration dit pourquoi, jusqu’à la prochaine
-bonne lecture. Le widget et l’action de scène le disent aussi. Un flux temps
-réel daté de plus de 10 minutes est traité de la même façon : ses horaires ne
-sont pas affichés.
+rien sur les appareils ; après environ 3 minutes d’échecs (au moins 3 lectures
+en échec d’affilée), ils affichent 999, une ligne vide et « Pas de données pour
+l’instant » dans le résumé, et la ligne d’état de l’intégration dit pourquoi,
+jusqu’à la prochaine bonne lecture. Le widget et l’action de scène le disent
+aussi. Un flux temps réel daté de plus de 10 minutes est traité de la même
+façon : ses horaires ne sont pas affichés.
 
 Il n’y a pas d’état du réseau (perturbations, travaux) : Poznań ne publie aucun
 flux ouvert pour cela.

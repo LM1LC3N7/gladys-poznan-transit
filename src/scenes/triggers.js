@@ -79,7 +79,7 @@ export const FORGET_RUN_MS = 3 * 60 * 60_000;
 
 /**
  * Forget where the runs of one device stood: the next reading starts afresh (a
- * device in outage, src/devices/outage.js). What was already sent is
+ * stop in a long outage, src/devices/outage.js). What was already sent is
  * remembered: the same bus is not announced twice.
  * @param {string} key the blueprint key
  */
